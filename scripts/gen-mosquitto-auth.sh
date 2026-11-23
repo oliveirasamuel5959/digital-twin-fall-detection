@@ -26,8 +26,9 @@ docker run --rm \
   -w /work \
   eclipse-mosquitto:2 \
   sh -c "mosquitto_passwd -b -c /work/passwd '${WORKER_USER}' '${WORKER_PASS}' && \
-         mosquitto_passwd -b /work/passwd '${DEV_USER}' '${DEV_PASS}'"
+         mosquitto_passwd -b /work/passwd '${DEV_USER}' '${DEV_PASS}' && \
+         chown 1883:1883 /work/passwd && \
+         chmod 644 /work/passwd"
 
-chmod 644 docker/mosquitto/passwd
-echo "Wrote docker/mosquitto/passwd (worker + ${DEV_USER})."
+echo "Wrote docker/mosquitto/passwd (worker + ${DEV_USER}, readable by the mosquitto user)."
 echo "If you add devices, edit docker/mosquitto/acl.conf and re-run this script."

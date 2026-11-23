@@ -60,7 +60,8 @@ services:
     environment:
       DIGITALTWIN_MQTT_HOST: mosquitto
       DIGITALTWIN_MQTT_PORT: "1883"
-      DIGITALTWIN_MQTT_USERNAME: ${SIMULATOR_MQTT_USERNAME:-demo-esp32-01}
+      # The simulator authenticates to MQTT as SIM_DEVICE_ID, so only its
+      # password comes from the DIGITALTWIN_* settings here.
       DIGITALTWIN_MQTT_PASSWORD: ${SIMULATOR_MQTT_PASSWORD:-demo-device-password}
       SIM_DEVICE_ID: ${SIMULATOR_MQTT_USERNAME:-demo-esp32-01}
       SIM_SEED: ${SIM_SEED:-0}

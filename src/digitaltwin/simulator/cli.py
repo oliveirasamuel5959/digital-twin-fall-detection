@@ -33,7 +33,9 @@ async def _publish(cfg: SimulatorConfig, settings: Settings, labels_out: str | N
             async with Client(
                 hostname=settings.mqtt_host,
                 port=settings.mqtt_port,
-                username=settings.mqtt_username or None,
+                # A device authenticates as itself: the broker ACL grants
+                # write access only to the topic matching the username.
+                username=cfg.device_id,
                 password=settings.mqtt_password or None,
             ) as client:
                 for sample in run.samples:
