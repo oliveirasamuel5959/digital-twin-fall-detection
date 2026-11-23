@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local docker runtime data and generated broker secrets
+docker/mosquitto/passwd
+docker/mosquitto/data/
+docker/postgres/data/

@@ -1,0 +1,75 @@
+name: digitaltwin
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "${MQTT_PORT:-1883}:1883"
+    volumes:
+      - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./docker/mosquitto/acl.conf:/mosquitto/config/acl.conf:ro
+      - ./docker/mosquitto/passwd:/mosquitto/config/passwd:ro
+      - mosquitto_data:/mosquitto/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mosquitto_sub",
+          "-h",
+          "127.0.0.1",
+          "-p",
+          "1884",
+          "-t",
+          "$$SYS/broker/uptime",
+          "-C",
+          "1",
+          "-W",
+          "15",
+        ]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-digitaltwin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-digitaltwin}
+      POSTGRES_DB: ${POSTGRES_DB:-digitaltwin}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-digitaltwin} -d ${POSTGRES_DB:-digitaltwin}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Opt-in finite-run simulator for smoke tests and dashboard demos.
+  # The worker and migration services are added in the persistence phase.
+  simulator:
+    build: .
+    profiles: ["simulator"]
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      DIGITALTWIN_MQTT_HOST: mosquitto
+      DIGITALTWIN_MQTT_PORT: "1883"
+      DIGITALTWIN_MQTT_USERNAME: ${SIMULATOR_MQTT_USERNAME:-demo-esp32-01}
+      DIGITALTWIN_MQTT_PASSWORD: ${SIMULATOR_MQTT_PASSWORD:-demo-device-password}
+      SIM_DEVICE_ID: ${SIMULATOR_MQTT_USERNAME:-demo-esp32-01}
+      SIM_SEED: ${SIM_SEED:-0}
+      SIM_N_WINDOWS: ${SIM_N_WINDOWS:-3}
+      SIM_WINDOW_SIZE: ${SIM_WINDOW_SIZE:-100}
+      SIM_SAMPLE_RATE_HZ: ${SIM_SAMPLE_RATE_HZ:-50}
+      SIM_FALL_EVERY_N_WINDOWS: ${SIM_FALL_EVERY_N_WINDOWS:-3}
+    restart: "no"
+
+volumes:
+  mosquitto_data:
+  postgres_data:
