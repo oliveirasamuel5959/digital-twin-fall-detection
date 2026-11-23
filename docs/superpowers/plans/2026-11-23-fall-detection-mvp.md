@@ -16,13 +16,19 @@
 
 ## Phase status
 
-- [x] **Phase 1 — Domain & contracts** (in progress)
-  - `pyproject.toml` / `.python-version` (Python 3.13, `uv`, src layout, `digitaltwin` package)
-  - `src/digitaltwin/config.py` — pydantic-settings `Settings`
+- [x] **Phase 1 — Domain & contracts** (verified: 58 tests, lint clean)
+  - `pyproject.toml` / `.python-version` (Python 3.13 via `uv`, src layout, `digitaltwin` package)
+  - `src/digitaltwin/config.py` — pydantic-settings `Settings` (`DIGITALTWIN_*` prefix)
   - `src/digitaltwin/topics.py` — `fall/v1/devices/{device_id}/telemetry|inference` build/parse
   - `src/digitaltwin/schemas/` — `TelemetrySample`, `InferenceResult`, shared validators
   - `tests/` — contract tests
-- [ ] Phase 2 — Runnable infrastructure & simulator
+- [x] **Phase 2 — Runnable infrastructure & simulator** (verified against live broker)
+  - `compose.yaml` — Mosquitto + PostgreSQL + opt-in `simulator` profile
+  - `docker/mosquitto/` — authenticated broker + per-identity ACL, denial logging on
+  - `scripts/gen-mosquitto-auth.sh` — generates gitignored `passwd` readable by mosquitto
+  - `src/digitaltwin/simulator/` — deterministic seeded generator + finite-run CLI
+  - `.env.example` — all `DIGITALTWIN_*`, `SIM_*`, and Compose vars documented
+  - Smoke test: 10 samples published QoS 1, captured by a `worker` subscriber; worker telemetry write denied (logged), device write allowed.
 - [ ] Phase 3 — Durable ingest
 - [ ] Phase 4 — Windowing & inference
 - [ ] Phase 5 — Grafana
