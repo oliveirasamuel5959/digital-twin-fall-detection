@@ -29,7 +29,13 @@
   - `src/digitaltwin/simulator/` — deterministic seeded generator + finite-run CLI
   - `.env.example` — all `DIGITALTWIN_*`, `SIM_*`, and Compose vars documented
   - Smoke test: 10 samples published QoS 1, captured by a `worker` subscriber; worker telemetry write denied (logged), device write allowed.
-- [ ] Phase 3 — Durable ingest
+- [x] **Phase 3 — Durable ingest** (verified: migration + live broker→DB)
+  - `src/digitaltwin/models/` — `TelemetrySampleRecord`, `PredictionRecord`, `OutboxRecord` (spec/02)
+  - `alembic/` — revision `0001`, async env; `alembic upgrade head` repeatable
+  - `src/digitaltwin/repositories/sample_repository.py` — idempotent `INSERT … ON CONFLICT DO NOTHING`
+  - `src/digitaltwin/ingest.py` — topic/payload validation incl. device-id mismatch
+  - `src/digitaltwin/worker.py` — subscribe → validate → persist (reconnect loop)
+  - Compose: `migrate` one-shot → `worker`; verified 100 samples persisted, 100 duplicates ignored, still 100 rows
 - [ ] Phase 4 — Windowing & inference
 - [ ] Phase 5 — Grafana
 - [ ] Phase 6 — ESP32 firmware (blocked locally: `pio` not installed)
