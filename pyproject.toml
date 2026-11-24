@@ -5,18 +5,23 @@ description = "Telemetry-to-prediction fall-detection digital twin MVP"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "aiomqtt>=2.0,<3",
+    "alembic>=1.14,<2",
+    "asyncpg>=0.30,<1",
     "pydantic>=2.9,<3",
     "pydantic-settings>=2.6,<3",
+    "sqlalchemy[asyncio]>=2.0,<3",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8.3,<9",
+    "pytest-asyncio>=0.24,<1",
     "ruff>=0.8,<1",
 ]
 
 [project.scripts]
 digitaltwin-simulate = "digitaltwin.simulator.cli:main"
+digitaltwin-worker = "digitaltwin.worker:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -28,6 +33,7 @@ packages = ["src/digitaltwin"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+asyncio_mode = "auto"
 
 [tool.ruff]
 line-length = 100

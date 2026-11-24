@@ -49,8 +49,37 @@ services:
       timeout: 5s
       retries: 12
 
+  # One-shot Alembic migration; the worker starts only after it succeeds (spec/02).
+  migrate:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DIGITALTWIN_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-digitaltwin}:${POSTGRES_PASSWORD:-digitaltwin}@postgres:5432/${POSTGRES_DB:-digitaltwin}
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
+  # Telemetry ingest: subscribe, validate, persist (Phase 3). Windowing and
+  # inference are added in Phase 4.
+  worker:
+    build: .
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DIGITALTWIN_MQTT_HOST: mosquitto
+      DIGITALTWIN_MQTT_PORT: "1883"
+      DIGITALTWIN_MQTT_USERNAME: ${WORKER_MQTT_USERNAME:-worker}
+      DIGITALTWIN_MQTT_PASSWORD: ${WORKER_MQTT_PASSWORD:-worker-dev-password}
+      DIGITALTWIN_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-digitaltwin}:${POSTGRES_PASSWORD:-digitaltwin}@postgres:5432/${POSTGRES_DB:-digitaltwin}
+      DIGITALTWIN_MODEL_MODE: demo
+    command: ["digitaltwin-worker"]
+    restart: unless-stopped
+
   # Opt-in finite-run simulator for smoke tests and dashboard demos.
-  # The worker and migration services are added in the persistence phase.
   simulator:
     build: .
     profiles: ["simulator"]
