@@ -36,7 +36,15 @@
   - `src/digitaltwin/ingest.py` — topic/payload validation incl. device-id mismatch
   - `src/digitaltwin/worker.py` — subscribe → validate → persist (reconnect loop)
   - Compose: `migrate` one-shot → `worker`; verified 100 samples persisted, 100 duplicates ignored, still 100 rows
-- [ ] Phase 4 — Windowing & inference
+- [x] **Phase 4 — Windowing & inference** (verified: unit/integration tests + health-gated Compose smoke)
+  - `src/digitaltwin/windowing.py` — fixed-size contiguous windows; gaps, devices, and boots remain isolated
+  - `src/digitaltwin/detectors.py` — deterministic `demo-v1` test detector; real mode fails fast until a model artifact and manifest are supplied
+  - `src/digitaltwin/repositories/inference_repository.py` — sample recovery, existing-window lookup, atomic prediction/outbox writes, retry/delivery bookkeeping
+  - `src/digitaltwin/publisher.py` and `src/digitaltwin/worker.py` — QoS 1 outbox publishing, startup recovery, and inference after idempotent sample persistence
+  - Compose now passes the health-gated startup path: Mosquitto healthy, migration exits 0, and worker starts/subscribes
+  - Verification: `uv run pytest -q` (97 passed), `uv run ruff check .`, compile, Alembic upgrade, Compose config, and `git diff --check` all passed
+  - Live smoke: 8 simulated samples yielded 2 demo predictions and 2 delivered outbox records; worker restart preserved prediction counts and pending outbox delivery retried successfully
+  - No trained model inference or model accuracy is claimed; real mode intentionally fails fast without the missing artifact and manifest
 - [ ] Phase 5 — Grafana
 - [ ] Phase 6 — ESP32 firmware (blocked locally: `pio` not installed)
 - [ ] Phase 7 — Integrated acceptance

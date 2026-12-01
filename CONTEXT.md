@@ -1,0 +1,50 @@
+# Fall-Detection Digital Twin
+
+This context captures the domain language for the telemetry-to-prediction fall-detection MVP.
+
+## Language
+
+**Device**:
+A physical ESP32 or simulator identity that emits motion telemetry.
+_Avoid_: Client
+<!-- source: spec/00-product-and-domain.md:25 -->
+
+**Boot**:
+One device runtime session, identified by a boot ID; sequence numbers are monotonic within it.
+_Avoid_: Session, run
+<!-- source: spec/00-product-and-domain.md:26 -->
+
+**Telemetry sample**:
+One timestamped six-axis observation: acceleration xyz and angular velocity xyz in SI units.
+_Avoid_: Reading, event
+<!-- source: spec/00-product-and-domain.md:27 -->
+
+**Sample sequence**:
+The monotonic sequence number within a device boot, used to identify duplicates and gaps.
+_Avoid_: Sample index
+<!-- source: spec/00-product-and-domain.md:28 -->
+
+**Inference window**:
+A fixed-size, non-overlapping ordered set of telemetry samples for one device and boot, with no sequence gaps.
+_Avoid_: Batch, frame
+<!-- source: spec/00-product-and-domain.md:29 -->
+
+**Prediction**:
+Binary fall/no-fall model output for one inference window; it is not confirmation of a real-world fall.
+_Avoid_: Confirmed fall, ground truth
+<!-- source: spec/00-product-and-domain.md:30 -->
+
+**Ground-truth label**:
+Simulator/replay evaluation metadata that is never included as a production telemetry claim or substituted for model output.
+_Avoid_: Prediction label
+<!-- source: spec/00-product-and-domain.md:31 -->
+
+**Demo detector**:
+A deterministic test double for exercising the data path; its outputs are identified as demo/test-only.
+_Avoid_: LSTM model, trained detector
+<!-- source: spec/00-product-and-domain.md:32 -->
+
+**Outbox record**:
+A durable pending MQTT publication associated with a committed prediction, allowing delivery retries.
+_Avoid_: Queue item
+<!-- source: spec/00-product-and-domain.md:33 -->

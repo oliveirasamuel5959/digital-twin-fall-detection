@@ -22,10 +22,9 @@ services:
           "1884",
           "-t",
           "$$SYS/broker/uptime",
-          "-C",
-          "1",
+          "-E",
           "-W",
-          "15",
+          "5",
         ]
       interval: 30s
       timeout: 20s
@@ -60,8 +59,7 @@ services:
     command: ["alembic", "upgrade", "head"]
     restart: "no"
 
-  # Telemetry ingest: subscribe, validate, persist (Phase 3). Windowing and
-  # inference are added in Phase 4.
+  # Telemetry ingest, window inference, and durable result publication (Phase 4).
   worker:
     build: .
     depends_on:
@@ -75,7 +73,9 @@ services:
       DIGITALTWIN_MQTT_USERNAME: ${WORKER_MQTT_USERNAME:-worker}
       DIGITALTWIN_MQTT_PASSWORD: ${WORKER_MQTT_PASSWORD:-worker-dev-password}
       DIGITALTWIN_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-digitaltwin}:${POSTGRES_PASSWORD:-digitaltwin}@postgres:5432/${POSTGRES_DB:-digitaltwin}
-      DIGITALTWIN_MODEL_MODE: demo
+      DIGITALTWIN_MODEL_MODE: ${DIGITALTWIN_MODEL_MODE:-demo}
+      DIGITALTWIN_WINDOW_SIZE: ${DIGITALTWIN_WINDOW_SIZE:-100}
+      DIGITALTWIN_SAMPLE_RATE_HZ: ${DIGITALTWIN_SAMPLE_RATE_HZ:-50}
     command: ["digitaltwin-worker"]
     restart: unless-stopped
 

@@ -1,0 +1,27 @@
+# Data Flow — Fall-Detection Digital Twin
+
+> Where data originates, how it transforms, where it ends up.
+
+## Inbound telemetry to prediction
+
+**Source:** MQTT topic `fall/v1/devices/{device_id}/telemetry`.
+**Sink:** PostgreSQL telemetry samples, then prediction and outbox records.
+**Transformations:** Validate topic and payload/device identity; idempotently persist the sample; assemble or recover complete contiguous windows; skip windows with an existing prediction for the detector version; run the configured detector; atomically persist prediction plus serialized outbox message.
+**Shape at each step:** MQTT JSON → `TelemetrySample` → `TelemetrySampleRecord` → ordered six-feature window → detector output / `InferenceResult` → `PredictionRecord` + `OutboxRecord`.
+**Source:** `src/digitaltwin/worker.py`, `src/digitaltwin/windowing.py`, `src/digitaltwin/repositories/inference_repository.py`, `src/digitaltwin/ingest.py`, `spec/03-windowing-and-inference.md:4-26`.
+
+## Prediction publication
+
+**Source:** Pending PostgreSQL outbox records.
+**Sink:** MQTT topic `fall/v1/devices/{device_id}/inference` and the outbox delivery state.
+**Transformations:** Publish serialized inference result at QoS 1; after broker acknowledgment, mark delivered; on failure, retain pending for retry.
+**Shape at each step:** `OutboxRecord(topic, payload, state)` → MQTT JSON inference payload → delivered outbox state.
+**Source:** `src/digitaltwin/worker.py`, `src/digitaltwin/publisher.py`, `src/digitaltwin/repositories/inference_repository.py`, `spec/03-windowing-and-inference.md:22-26`.
+
+## Simulator evaluation labels
+
+**Source:** Deterministic simulator window generation.
+**Sink:** In-memory evaluation metadata only; never production telemetry or prediction input truth.
+**Transformations:** Generate window-level labels alongside samples without placing labels in MQTT telemetry payloads.
+**Shape at each step:** `WindowLabel` → evaluation-only metadata; MQTT contains `TelemetrySample` alone.
+**Source:** `src/digitaltwin/simulator/generator.py:1-4`, `src/digitaltwin/simulator/generator.py:51-60`.
