@@ -11,10 +11,12 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-import digitaltwin.models  # noqa: F401  (register ORM tables on Base.metadata)
+import digitaltwin.models  # noqa: F401  (register legacy ORM tables)
+import fall_detection.models  # noqa: F401  (register prototype ORM tables)
 from alembic import context
 from digitaltwin.config import Settings
-from digitaltwin.db.base import Base
+from digitaltwin.db.base import Base as LegacyBase
+from fall_detection.database import Base as FallDetectionBase
 
 config = context.config
 
@@ -23,7 +25,7 @@ if config.config_file_name is not None:
 
 config.set_main_option("sqlalchemy.url", Settings().database_url)
 
-target_metadata = Base.metadata
+target_metadata = [LegacyBase.metadata, FallDetectionBase.metadata]
 
 
 def run_migrations_offline() -> None:

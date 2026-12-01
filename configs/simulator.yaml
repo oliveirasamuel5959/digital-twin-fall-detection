@@ -1,0 +1,11 @@
+# Non-secret simulator defaults. Broker credentials belong in the environment.
+sample_rate_hz: 50
+scenarios:
+  stationary:
+    label: non_fall
+  walking:
+    label: non_fall
+  running:
+    label: non_fall
+  simulated_fall:
+    label: fall

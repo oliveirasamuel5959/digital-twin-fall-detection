@@ -1,0 +1,3 @@
+# Experimental only: no rule thresholds are configured yet.
+mode: experimental_rules
+window_size: 50
