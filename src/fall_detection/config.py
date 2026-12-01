@@ -10,8 +10,11 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
-CONFIG_DIR_ENV = "FALL_DETECTION_CONFIG_DIR"
+ENV_PREFIX = "FALL_DETECTION_"
+CONFIG_DIR_ENV = f"{ENV_PREFIX}CONFIG_DIR"
 DEFAULT_CONFIG_DIR = Path("configs")
+SIMULATOR_FILE = "simulator.yaml"
+DETECTOR_FILE = "detector.yaml"
 
 
 class _StrictModel(BaseModel):
@@ -19,7 +22,10 @@ class _StrictModel(BaseModel):
 
 
 class Scenario(_StrictModel):
+    description: str
     label: Literal["non_fall", "fall"]
+    duration_seconds: float = Field(gt=0)
+    seed: int = Field(ge=0)
 
 
 class SimulatorScenarios(_StrictModel):
@@ -39,14 +45,17 @@ class DetectorConfig(_StrictModel):
     window_size: int = Field(ge=1)
 
 
+def _read_yaml(path: Path) -> Any:
+    with path.open("r", encoding="utf-8") as handle:
+        return yaml.safe_load(handle)
+
+
 def load_simulator_config(path: Path) -> SimulatorConfig:
-    with path.open("r", encoding="utf-8") as file:
-        return SimulatorConfig.model_validate(yaml.safe_load(file))
+    return SimulatorConfig.model_validate(_read_yaml(path))
 
 
 def load_detector_config(path: Path) -> DetectorConfig:
-    with path.open("r", encoding="utf-8") as file:
-        return DetectorConfig.model_validate(yaml.safe_load(file))
+    return DetectorConfig.model_validate(_read_yaml(path))
 
 
 class _YamlDefaultsSource(PydanticBaseSettingsSource):

@@ -1,11 +1,26 @@
-# Non-secret simulator defaults. Broker credentials belong in the environment.
+# Non-secret simulator defaults. Credentials never belong in this file; they come
+# from FALL_DETECTION_* environment variables or .env.
 sample_rate_hz: 50
+
+# Deterministic named scenarios. Labels are ground-truth metadata only.
 scenarios:
   stationary:
+    description: Device at rest with no motion.
     label: non_fall
+    duration_seconds: 10
+    seed: 1
   walking:
+    description: Steady gait.
     label: non_fall
+    duration_seconds: 10
+    seed: 2
   running:
+    description: Faster sustained motion.
     label: non_fall
+    duration_seconds: 10
+    seed: 3
   simulated_fall:
+    description: Synthetic fall-like motion for pipeline testing, not a validated signature.
     label: fall
+    duration_seconds: 10
+    seed: 4

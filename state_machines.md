@@ -2,6 +2,16 @@
 
 > Entity lifecycles. What states exist, how transitions happen, what guards them.
 
+## Recording session
+
+**States:** running, completed, interrupted
+**Initial:** running or a terminal state, as supplied by the session contract.
+**Transitions:**
+- running → completed or interrupted through `SessionRepository.finish`.
+- Terminal sessions cannot be finished again; `running` is not a valid finish target.
+**Guards:** `ended_at` must not precede `started_at`; only one running session per device is enforced by the partial unique index; source/scenario and status/ended-time combinations are constrained by schema validation and the database.
+**Source:** `src/fall_detection/schemas/session.py`, `src/fall_detection/models/session.py`, `src/fall_detection/repositories/session_repository.py`, `alembic/versions/0002_fall_detection_schema.py`.
+
 ## Outbox message
 
 **States:** pending, delivered, failed

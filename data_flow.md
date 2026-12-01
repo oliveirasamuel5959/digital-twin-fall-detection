@@ -2,13 +2,21 @@
 
 > Where data originates, how it transforms, where it ends up.
 
-## Inbound telemetry to prediction
+## Inbound telemetry to prediction (existing digitaltwin runtime)
 
 **Source:** MQTT topic `fall/v1/devices/{device_id}/telemetry`.
 **Sink:** PostgreSQL telemetry samples, then prediction and outbox records.
 **Transformations:** Validate topic and payload/device identity; idempotently persist the sample; assemble or recover complete contiguous windows; skip windows with an existing prediction for the detector version; run the configured detector; atomically persist prediction plus serialized outbox message.
 **Shape at each step:** MQTT JSON → `TelemetrySample` → `TelemetrySampleRecord` → ordered six-feature window → detector output / `InferenceResult` → `PredictionRecord` + `OutboxRecord`.
 **Source:** `src/digitaltwin/worker.py`, `src/digitaltwin/windowing.py`, `src/digitaltwin/repositories/inference_repository.py`, `src/digitaltwin/ingest.py`, `spec/03-windowing-and-inference.md:4-26`.
+
+## Fall-detection prototype persistence foundations
+
+**Source:** Versioned telemetry and recording-session contracts in `src/fall_detection/schemas/`.
+**Sink:** PostgreSQL `fall_session`, `fall_telemetry_sample`, derived activity/event, and simulation ground-truth tables.
+**Transformations:** Persisted sessions own their telemetry and derived outputs through foreign keys; telemetry idempotency is keyed by device/session/boot/sequence; simulator ground truth has a separate table and is not included in detector input schemas.
+**Shape at each step:** `Session` / `TelemetrySample` / derived event contracts → ORM records in `src/fall_detection/models/` → Alembic revision `0002`.
+**Source:** `src/fall_detection/schemas/`, `src/fall_detection/models/`, `alembic/versions/0002_fall_detection_schema.py`.
 
 ## Prediction publication
 

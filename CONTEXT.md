@@ -14,6 +14,11 @@ One device runtime session, identified by a boot ID; sequence numbers are monoto
 _Avoid_: Session, run
 <!-- source: spec/00-product-and-domain.md:26 -->
 
+**Recording session**:
+A persisted simulated or real collection interval with a source and lifecycle status. Telemetry and derived records belong to one recording session; simulated sessions include a scenario ID.
+_Avoid_: Boot, MQTT session
+<!-- source: src/fall_detection/schemas/session.py -->
+
 **Telemetry sample**:
 One timestamped six-axis observation: acceleration xyz and angular velocity xyz in SI units.
 _Avoid_: Reading, event

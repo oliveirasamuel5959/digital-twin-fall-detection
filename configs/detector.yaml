@@ -1,3 +1,4 @@
-# Experimental only: no rule thresholds are configured yet.
+# Experimental only: no detection thresholds are configured here.
 mode: experimental_rules
+# Non-overlapping analysis windows: 50 samples (1 s at 50 Hz).
 window_size: 50
