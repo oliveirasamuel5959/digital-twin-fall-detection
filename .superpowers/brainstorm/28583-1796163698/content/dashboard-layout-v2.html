@@ -1,0 +1,23 @@
+<h2>Dashboard structure based on your preference</h2>
+<p class="subtitle">I’m interpreting “two lines plot” as two time-series panels: one acceleration chart with X/Y/Z lines and one gyroscope chart with X/Y/Z lines.</p>
+
+<div class="mockup">
+  <div class="mockup-header">Proposed dashboard · device and time filters apply to every panel</div>
+  <div class="mockup-body" style="background:#111827;color:#e5e7eb;padding:14px;font:12px sans-serif">
+    <div style="display:flex;justify-content:space-between;padding:9px;background:#1f2937;border-radius:4px;margin-bottom:10px"><b>Fall Detection · Device Twin</b><span>Device: demo-esp32-01　　Time range: Last 6 hours</span></div>
+    <div style="background:#1f2937;padding:12px;margin:8px 0;border-radius:4px">
+      <b>Acceleration · m/s²</b><div style="color:#9ca3af;margin-top:8px">X <span style="color:#38bdf8">━━━━━━━━━━━━━━━━━━</span>　Y <span style="color:#34d399">━━━━━━━━━━━━━━━━━━</span>　Z <span style="color:#fbbf24">━━━━━━━━━━━━━━━━━━</span></div><div style="height:85px;border-left:1px solid #6b7280;border-bottom:1px solid #6b7280;margin:6px 12px 0;background:linear-gradient(170deg,transparent 42%,#38bdf8 43%,#38bdf8 44%,transparent 45%),linear-gradient(160deg,transparent 55%,#34d399 56%,#34d399 57%,transparent 58%),linear-gradient(175deg,transparent 66%,#fbbf24 67%,#fbbf24 68%,transparent 69%)"></div><div style="text-align:right;color:#9ca3af">Event time →</div>
+    </div>
+    <div style="background:#1f2937;padding:12px;margin:8px 0;border-radius:4px">
+      <b>Angular velocity · rad/s</b><div style="color:#9ca3af;margin-top:8px">X <span style="color:#c084fc">━━━━━━━━━━━━━━━━━━</span>　Y <span style="color:#fb7185">━━━━━━━━━━━━━━━━━━</span>　Z <span style="color:#f97316">━━━━━━━━━━━━━━━━━━</span></div><div style="height:85px;border-left:1px solid #6b7280;border-bottom:1px solid #6b7280;margin:6px 12px 0;background:linear-gradient(175deg,transparent 38%,#c084fc 39%,#c084fc 40%,transparent 41%),linear-gradient(155deg,transparent 57%,#fb7185 58%,#fb7185 59%,transparent 60%),linear-gradient(165deg,transparent 70%,#f97316 71%,#f97316 72%,transparent 73%)"></div><div style="text-align:right;color:#9ca3af">Event time →</div>
+    </div>
+    <div style="background:#1f2937;padding:12px;margin:8px 0;border-radius:4px"><b>Predictions · model outputs, not confirmed falls</b><div style="color:#9ca3af;margin-top:8px">Score <span style="color:#a78bfa">━━━━━━━━━━━━━━━━━━</span>　　Binary label markers aligned to window end time　　Mode: demo/test</div><div style="height:70px;border-left:1px solid #6b7280;border-bottom:1px solid #6b7280;margin:6px 12px 0;background:linear-gradient(165deg,transparent 50%,#a78bfa 51%,#a78bfa 53%,transparent 54%)"></div></div>
+    <div style="background:#1f2937;padding:12px;margin:8px 0;border-radius:4px"><b>Prediction records</b><table style="width:100%;margin-top:8px;border-collapse:collapse;color:#d1d5db"><tr style="color:#9ca3af;text-align:left"><th>Window end</th><th>Label</th><th>Score</th><th>Mode / model</th><th>Window bounds</th></tr><tr><td>12:34:56</td><td>Fall prediction</td><td>0.87</td><td>demo · demo-v1</td><td>12:34:54–12:34:56</td></tr><tr><td>12:34:50</td><td>No-fall prediction</td><td>0.12</td><td>demo · demo-v1</td><td>12:34:48–12:34:50</td></tr></table></div>
+  </div>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="yes" onclick="toggleSelect(this)"><div class="letter">✓</div><div class="content"><h3>Yes, that’s what I mean</h3><p>Two three-axis charts, plus a prediction score/label chart and prediction records table.</p></div></div>
+  <div class="option" data-choice="adjust" onclick="toggleSelect(this)"><div class="letter">↻</div><div class="content"><h3>Adjust the interpretation</h3><p>For example, show only two individual axes, or use a different prediction chart/table arrangement.</p></div></div>
+</div>
+<p class="section">Please confirm or describe the adjustment in the terminal.</p>
