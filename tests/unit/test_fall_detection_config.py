@@ -130,6 +130,31 @@ def test_yaml_configs_load_required_defaults():
     assert set(yaml.safe_load((root / "detector.yaml").read_text())) == {"mode", "window_size"}
 
 
+def test_yaml_defaults_override_code_defaults(tmp_path, monkeypatch):
+    simulator = yaml.safe_load((REPO_CONFIG_DIR / "simulator.yaml").read_text())
+    simulator["sample_rate_hz"] = 40
+    simulator_path = tmp_path / "simulator.yaml"
+    simulator_path.write_text(yaml.safe_dump(simulator))
+    (tmp_path / "detector.yaml").write_text(
+        "mode: experimental_rules\nwindow_size: 25\n"
+    )
+    monkeypatch.setenv("FALL_DETECTION_CONFIG_DIR", str(tmp_path))
+
+    settings = Settings(_env_file=None)
+
+    assert settings.sample_rate_hz == 40
+    assert settings.window_size == 25
+
+
+def test_missing_yaml_files_fall_back_to_code_defaults(tmp_path, monkeypatch):
+    monkeypatch.setenv("FALL_DETECTION_CONFIG_DIR", str(tmp_path))
+
+    settings = Settings(_env_file=None)
+
+    assert settings.sample_rate_hz == 50
+    assert settings.window_size == 50
+
+
 def test_yaml_rejects_unknown_fields(tmp_path):
     config_path = tmp_path / "detector.yaml"
     config_path.write_text("mode: experimental_rules\nwindow_size: 50\nmqtt_password: secret\n")
