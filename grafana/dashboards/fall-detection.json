@@ -1,0 +1,120 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {"type": "grafana", "uid": "-- Grafana --"},
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
+      "description": "Persisted acceleration samples by event time. Units are m/s².",
+      "fieldConfig": {
+        "defaults": {"unit": "accMS2", "custom": {"drawStyle": "line", "lineInterpolation": "linear", "lineWidth": 1, "fillOpacity": 8, "showPoints": "never"}},
+        "overrides": []
+      },
+      "gridPos": {"h": 9, "w": 24, "x": 0, "y": 0},
+      "id": 1,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
+      "targets": [
+        {"datasource": {"type": "postgres", "uid": "digitaltwin-postgres"}, "format": "time_series", "rawSql": "SELECT event_time AS time, accel_x AS \"Acceleration X\", accel_y AS \"Acceleration Y\", accel_z AS \"Acceleration Z\" FROM telemetry_sample WHERE $__timeFilter(event_time) AND device_id IN (${device:sqlstring}) ORDER BY event_time", "refId": "A"}
+      ],
+      "title": "Acceleration · m/s²",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
+      "description": "Persisted angular-velocity samples by event time. Units are rad/s.",
+      "fieldConfig": {
+        "defaults": {"unit": "rads", "custom": {"drawStyle": "line", "lineInterpolation": "linear", "lineWidth": 1, "fillOpacity": 8, "showPoints": "never"}},
+        "overrides": []
+      },
+      "gridPos": {"h": 9, "w": 24, "x": 0, "y": 9},
+      "id": 2,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
+      "targets": [
+        {"datasource": {"type": "postgres", "uid": "digitaltwin-postgres"}, "format": "time_series", "rawSql": "SELECT event_time AS time, gyro_x AS \"Angular velocity X\", gyro_y AS \"Angular velocity Y\", gyro_z AS \"Angular velocity Z\" FROM telemetry_sample WHERE $__timeFilter(event_time) AND device_id IN (${device:sqlstring}) ORDER BY event_time", "refId": "A"}
+      ],
+      "title": "Angular velocity · rad/s",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
+      "description": "Persisted model predictions aligned to inference-window end time. These are model outputs, not confirmed falls. The binary label is 1 for a positive fall prediction and 0 otherwise.",
+      "fieldConfig": {
+        "defaults": {"min": 0, "max": 1, "custom": {"drawStyle": "line", "lineWidth": 2, "showPoints": "always", "pointSize": 5}},
+        "overrides": []
+      },
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 18},
+      "id": 3,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
+      "targets": [
+        {"datasource": {"type": "postgres", "uid": "digitaltwin-postgres"}, "format": "time_series", "rawSql": "SELECT window_end_utc AS time, score AS value, mode || ' / ' || model_version || ' / score' AS metric FROM prediction WHERE $__timeFilter(window_end_utc) AND device_id IN (${device:sqlstring}) ORDER BY window_end_utc", "refId": "A"},
+        {"datasource": {"type": "postgres", "uid": "digitaltwin-postgres"}, "format": "time_series", "rawSql": "SELECT window_end_utc AS time, CASE WHEN label THEN 1.0 ELSE 0.0 END AS value, mode || ' / ' || model_version || ' / binary label' AS metric FROM prediction WHERE $__timeFilter(window_end_utc) AND device_id IN (${device:sqlstring}) ORDER BY window_end_utc", "refId": "B"}
+      ],
+      "title": "Predictions · model outputs, not confirmed falls",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
+      "description": "Persisted prediction records; one row per model output, not a confirmed real-world fall.",
+      "fieldConfig": {"defaults": {}, "overrides": []},
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 26},
+      "id": 4,
+      "options": {"showHeader": true, "sortBy": [{"displayName": "Window end", "desc": true}]},
+      "targets": [
+        {
+          "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
+          "format": "table",
+          "rawSql": "SELECT window_end_utc AS \"Window end\", CASE WHEN label THEN 'Positive prediction' ELSE 'Negative prediction' END AS \"Binary label\", score AS \"Score\", mode AS \"Mode\", model_version AS \"Model version\", window_start_utc AS \"Window start\", window_start_seq AS \"Start sequence\", window_end_seq AS \"End sequence\" FROM prediction WHERE $__timeFilter(window_end_utc) AND device_id IN (${device:sqlstring}) ORDER BY window_end_utc DESC",
+          "refId": "A"
+        }
+      ],
+      "title": "Prediction records",
+      "type": "table"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["fall-detection", "telemetry", "predictions"],
+  "templating": {
+    "list": [
+      {
+        "allValue": "",
+        "current": {"selected": true, "text": "All", "value": "$__all"},
+        "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
+        "definition": "SELECT DISTINCT device_id AS __text, device_id AS __value FROM telemetry_sample ORDER BY 1",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Device",
+        "multi": true,
+        "name": "device",
+        "options": [],
+        "query": "SELECT DISTINCT device_id AS __text, device_id AS __value FROM telemetry_sample ORDER BY 1",
+        "refresh": 1,
+        "regex": "",
+        "type": "query"
+      }
+    ]
+  },
+  "time": {"from": "now-6h", "to": "now"},
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Fall Detection Observability",
+  "uid": "fall-detection-observability",
+  "version": 1,
+  "weekStart": ""
+}

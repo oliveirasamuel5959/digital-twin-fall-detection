@@ -18,6 +18,14 @@
 **Shape at each step:** `Session` / `TelemetrySample` / derived event contracts → ORM records in `src/fall_detection/models/` → Alembic revision `0002`.
 **Source:** `src/fall_detection/schemas/`, `src/fall_detection/models/`, `alembic/versions/0002_fall_detection_schema.py`.
 
+## Grafana dashboard reads
+
+**Source:** PostgreSQL `telemetry_sample` and `prediction` records, accessed by the dedicated `grafana_reader` role.
+**Sink:** Locally bound Grafana dashboard panels and prediction table.
+**Transformations:** The device selector and dashboard time picker constrain persisted queries; telemetry uses `event_time`, predictions use `window_end_utc`. The reader is limited to `SELECT` on those two tables and has no access to prototype `fall_*` tables.
+**Shape at each step:** PostgreSQL sample/prediction rows → Grafana PostgreSQL datasource → acceleration, angular-velocity, prediction charts and prediction table.
+**Source:** `compose.yaml`, `docker/postgres/grafana-reader.sql`, `grafana/provisioning/datasources/postgres.yaml`, `grafana/dashboards/fall-detection.json`.
+
 ## Prediction publication
 
 **Source:** Pending PostgreSQL outbox records.

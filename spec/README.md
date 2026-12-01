@@ -28,4 +28,4 @@ The first runtime excludes FIWARE/Orion/Cygnus. The repository currently has no 
 
 ## Implementation status
 
-Specifications only. No source code, dependency manifest, Docker configuration, migration, test, firmware, dashboard, model, or data artifact is defined as implemented by these documents.
+The implementation has progressed beyond specifications-only: domain contracts, simulator/runtime, durable ingest, and windowing/inference are present in the repository. Grafana provisioning and the first dashboard are implemented in this phase; see `04-observability-dashboard.md`. ESP32 firmware and full integrated acceptance remain outstanding. Model accuracy evaluation remains blocked until a real artifact, preprocessing/scaler, and labeled evaluation data are provided.

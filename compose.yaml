@@ -59,6 +59,28 @@ services:
     command: ["alembic", "upgrade", "head"]
     restart: "no"
 
+  # Provision the dashboard's fixed, table-scoped read-only database role.
+  grafana-db-setup:
+    image: postgres:16-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-digitaltwin}
+      PGUSER: ${POSTGRES_USER:-digitaltwin}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-digitaltwin}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-replace-with-a-local-password}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - psql -v ON_ERROR_STOP=1 -v database_name="$${PGDATABASE}" -f /provision/grafana-reader.sql
+    volumes:
+      - ./docker/postgres/grafana-reader.sql:/provision/grafana-reader.sql:ro
+    restart: "no"
+
   # Telemetry ingest, window inference, and durable result publication (Phase 4).
   worker:
     build: .
@@ -78,6 +100,30 @@ services:
       DIGITALTWIN_SAMPLE_RATE_HZ: ${DIGITALTWIN_SAMPLE_RATE_HZ:-50}
     command: ["digitaltwin-worker"]
     restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana-oss:11.6.0
+    restart: unless-stopped
+    depends_on:
+      grafana-db-setup:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-replace-with-a-local-admin-password}
+      POSTGRES_DB: ${POSTGRES_DB:-digitaltwin}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-replace-with-a-local-password}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning/datasources/postgres.yaml:/etc/grafana/provisioning/datasources/postgres.yaml:ro
+      - ./grafana/provisioning/dashboards/provider.yaml:/etc/grafana/provisioning/dashboards/provider.yaml:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--quiet", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   # Opt-in finite-run simulator for smoke tests and dashboard demos.
   simulator:
@@ -103,3 +149,4 @@ services:
 volumes:
   mosquitto_data:
   postgres_data:
+  grafana_data:
