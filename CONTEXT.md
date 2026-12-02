@@ -5,7 +5,7 @@ This context captures the domain language for the telemetry-to-prediction fall-d
 ## Language
 
 **Device**:
-A physical ESP32 or simulator identity that emits motion telemetry.
+An identity that emits canonical motion telemetry: the simulator, an iPhone running Phyphox (via the HTTP producer, which publishes as the phone's device ID), or a physical ESP32 (deferred).
 _Avoid_: Client
 <!-- source: spec/00-product-and-domain.md:25 -->
 

@@ -259,11 +259,11 @@ Run the CLI test and `uv run digitaltwin-phyphox --help`; expected help, exit co
 - Modify: `.env.example`
 - Modify: `tests/test_phyphox_acl.py`
 
-- [ ] **Step 1: Change ACL tests first**
+- [x] **Step 1: Change ACL tests first**
 
 Assert `phyphox-iphone-01` has exactly `("write", "fall/v1/devices/phyphox-iphone-01/telemetry")`; assert no read permission or inference publish. Assert `phyphox-capture` has no block, and existing worker/demo rules remain unchanged. Run focused tests and verify failure against current raw-topic ACLs.
 
-- [ ] **Step 2: Update ACL, env template, and auth generator**
+- [x] **Step 2: Update ACL, env template, and auth generator**
 
 Remove raw-batch phone and capture blocks; add the single producer-only canonical telemetry ACL. Replace `PHYPHOX_CAPTURE_*` in `.env.example` with:
 
@@ -278,7 +278,7 @@ PHYPHOX_MQTT_PASSWORD=replace-with-a-local-phyphox-password
 
 The URL is illustrative only; README must tell the user to enter the address displayed by Phyphox Remote Access. Update `scripts/gen-mosquitto-auth.sh` to remove capture user/password generation and include the producer account alongside worker/demo, using the same `PHYPHOX_MQTT_USERNAME` / `PHYPHOX_MQTT_PASSWORD` names. Do not run it because it recreates the existing password file.
 
-- [ ] **Step 3: Verify ACL tests and shell syntax**
+- [x] **Step 3: Verify ACL tests and shell syntax**
 
 Run `uv run pytest tests/test_phyphox_acl.py -q` and `bash -n scripts/gen-mosquitto-auth.sh`; expected all pass.
 
@@ -287,11 +287,11 @@ Run `uv run pytest tests/test_phyphox_acl.py -q` and `bash -n scripts/gen-mosqui
 **Files:**
 - Modify: `docker-compose.yaml`
 
-- [ ] **Step 1: Add a profile-gated service**
+- [x] **Step 1: Add a profile-gated service**
 
 Add service `phyphox-producer`, `profiles: ["phyphox"]`, build existing app image, depend on healthy Mosquitto, execute `digitaltwin-phyphox`, set the phone URL from `PHYPHOX_BASE_URL`, set producer interval/timeout/device/credentials, set MQTT host `mosquitto` and port `1883`, and restart `unless-stopped`. Do not modify worker/simulator service configuration or use `container_name`.
 
-- [ ] **Step 2: Validate Compose profile without exposing environment values**
+- [x] **Step 2: Validate Compose profile without exposing environment values**
 
 Run `docker compose --profile phyphox config --quiet` (do not print the rendered config because it contains interpolated credentials). Then inspect service names and profile mapping using Compose's JSON output piped directly to a Python assertion that prints only boolean results, never variable values. Expected: config exits 0, `phyphox-producer` belongs to the `phyphox` profile, and it targets `mosquitto:1883`.
 
@@ -300,19 +300,19 @@ Run `docker compose --profile phyphox config --quiet` (do not print the rendered
 **Files:**
 - Replace: `README.md`
 
-- [ ] **Step 1: Document the real data path and prerequisites**
+- [x] **Step 1: Document the real data path and prerequisites**
 
 Describe iPhone Phyphox Remote Access HTTP `/get` → Python producer → canonical MQTT telemetry → existing worker → PostgreSQL/Grafana. State that HTTP Remote Access is unauthenticated, only use a trusted LAN, no bridge data is stored by the producer, and the simulator stays available for deterministic checks.
 
-- [ ] **Step 2: Document local environment and broker startup**
+- [x] **Step 2: Document local environment and broker startup**
 
 Explain `PHYPHOX_BASE_URL` must equal the HTTP address shown in the Phyphox Remote Access view, and use the exact six query keys. Explain producer ID/password and Compose profile command. Do not show credentials in shell history/output. State that the existing `.env` may need manual edits and no local settings were changed by this task.
 
-- [ ] **Step 3: State poll and motion semantics**
+- [x] **Step 3: State poll and motion semantics**
 
 Document that all six buffers must exist and be non-empty; missing/invalid values reject a poll, never become zeros; acceleration is forwarded unchanged including gravity; timestamp is approximate host HTTP response receive time; 20 ms is target only; achieved polling rate is measured; repeated latest values are still published; no sensor-time, gap-free, or 50 Hz guarantee is made.
 
-- [ ] **Step 4: Document run and troubleshooting**
+- [x] **Step 4: Document run and troubleshooting**
 
 Provide `docker compose --profile phyphox up -d phyphox-producer`, logs, query snippets to inspect persisted samples, Grafana time range guidance, Remote Access enablement, IP reachability, auth, broker logs, and host firewall limits. Do not claim actual iPhone units/rate were verified until manual smoke test.
 
@@ -324,19 +324,19 @@ Provide `docker compose --profile phyphox up -d phyphox-producer`, logs, query s
 - Modify: `spec/README.md`
 - Modify: `data_flow.md`
 
-- [ ] **Step 1: Update Phase 6 from batch bridge to HTTP producer**
+- [x] **Step 1: Update Phase 6 from batch bridge to HTTP producer**
 
 Replace raw Phyphox batch/raw-topic contract with HTTP `/get` polling of six named buffers; document all-six strict validation, process boot/sequence, approximate receive-time UTC timestamp, QoS 1 canonical telemetry publish, no gravity subtraction, no zero fallback, opt-in producer profile, and measured rate instead of guaranteed 50 Hz. Keep ESP32 deferred and manual iPhone validation pending.
 
-- [ ] **Step 2: Update Phase 7 and index status**
+- [x] **Step 2: Update Phase 7 and index status**
 
 Phase 7 acceptance covers running the HTTP producer profile, confirming persisted rows, exercising missing-axis/invalid-response handling and broker outage/retry, and observing results in Grafana. Preserve simulator checks and real-model artifact gate. Keep seven phase links valid; state Phase 6 producer is implemented in software but live iPhone verification is pending.
 
-- [ ] **Step 3: Update data flow and context**
+- [x] **Step 3: Update data flow and context**
 
 Change `data_flow.md` to show Phyphox HTTP source → producer → canonical telemetry MQTT → existing worker/persistence. Update the existing Device glossary definition in `CONTEXT.md` to include a phone running Phyphox along with simulator and deferred ESP32, using the existing canonical term “Device.” Do not edit `state_machines.md`; no persisted state machine is added.
 
-- [ ] **Step 4: Verify docs consistency**
+- [x] **Step 4: Verify docs consistency**
 
 Check every `spec/README.md` relative Markdown link resolves; verify Phase 6/7 labels are consistent; grep changed docs/README for obsolete raw batch topic, capture subscriber, and MQTT-JSON phone publishing; confirm all describe receive time as approximate. Confirm `src/digitaltwin/worker.py`, `ingest.py`, and `schemas/telemetry.py` are unchanged.
 
@@ -345,11 +345,11 @@ Check every `spec/README.md` relative Markdown link resolves; verify Phase 6/7 l
 **Files:**
 - Verify only except any focused corrections.
 
-- [ ] **Step 1: Run focused producer and ACL tests**
+- [x] **Step 1: Run focused producer and ACL tests**
 
 Run `uv run pytest tests/test_phyphox_producer.py tests/test_phyphox_acl.py -q`; expected parser, config, mapping, loop, publish/retry, and ACL tests pass without iPhone or broker.
 
-- [ ] **Step 2: Run full checks**
+- [x] **Step 2: Run full checks**
 
 Run:
 
@@ -363,25 +363,25 @@ git diff --check
 
 Expected: all tests pass, Ruff reports no findings, Compose resolves, shell syntax passes, and no whitespace errors occur.
 
-- [ ] **Step 3: Preserve local credentials and report outstanding setup**
+- [x] **Step 3: Preserve local credentials and report outstanding setup**
 
 Before any password generator invocation, check only presence (`test -f .env`, `test -f docker/mosquitto/passwd`) and do not read/print contents. Do not run `scripts/gen-mosquitto-auth.sh` because it recreates the existing populated password file. Tell the user the producer identity must be added to their local password file using a safe merge or explicitly approved regeneration before live publishing can authenticate. Keep `.env` and password file unchanged unless separate permission is granted.
 
-- [ ] **Step 4: Report device verification separately**
+- [x] **Step 4: Report device verification separately**
 
 Report code tests separately from live phone checks. On the iPhone, verify Remote Access, all six buffer names, channel units/axes, approximate receive-time behavior, achieved poll rate, at-rest gravity magnitude, persisted rows, and Grafana display. Mark these manual checks pending until actually run.
 
 ## Acceptance coverage
 
-- [ ] `/get` parser strictly requires all six latest finite numeric buffers; no zero fallback.
-- [ ] Acceleration is passed through unchanged; no fixed-axis gravity subtraction.
-- [ ] Each successful poll maps to canonical `TelemetrySample`, timestamped at host UTC response receipt and explicitly approximate.
-- [ ] Polling targets 20 ms but reports achieved rate and does not claim guaranteed sensor rate or losslessness.
-- [ ] Repeated axis values are published as separate successful polls with distinct sequence values; failed poll consumes no sequence.
-- [ ] Canonical messages publish QoS 1 to the configured device telemetry topic; worker schema/consumer remain unchanged.
-- [ ] Producer retries a failed MQTT publish using the identical sample identity.
-- [ ] Producer ACL grants only write to its configured canonical telemetry topic; no reads or inference writes.
-- [ ] Compose profile is opt-in; simulator behavior remains unchanged.
-- [ ] README accurately describes Phyphox Remote Access HTTP, receive-time timestamp caveat, approximate polling, and trusted-LAN limitation.
-- [ ] Existing local `.env` and generated password file are untouched absent separate user approval.
-- [ ] Full automated suite passes; live iPhone validation is reported as pending unless personally verified.
+- [x] `/get` parser strictly requires all six latest finite numeric buffers; no zero fallback.
+- [x] Acceleration is passed through unchanged; no fixed-axis gravity subtraction.
+- [x] Each successful poll maps to canonical `TelemetrySample`, timestamped at host UTC response receipt and explicitly approximate.
+- [x] Polling targets 20 ms but reports achieved rate and does not claim guaranteed sensor rate or losslessness.
+- [x] Repeated axis values are published as separate successful polls with distinct sequence values; failed poll consumes no sequence.
+- [x] Canonical messages publish QoS 1 to the configured device telemetry topic; worker schema/consumer remain unchanged.
+- [x] Producer retries a failed MQTT publish using the identical sample identity.
+- [x] Producer ACL grants only write to its configured canonical telemetry topic; no reads or inference writes.
+- [x] Compose profile is opt-in; simulator behavior remains unchanged.
+- [x] README accurately describes Phyphox Remote Access HTTP, receive-time timestamp caveat, approximate polling, and trusted-LAN limitation.
+- [x] Existing local `.env` and generated password file are untouched absent separate user approval.
+- [x] Full automated suite passes; live iPhone validation is reported as pending unless personally verified.
