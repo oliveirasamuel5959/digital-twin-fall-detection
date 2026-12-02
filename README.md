@@ -1,143 +1,286 @@
 # Fall-Detection Digital Twin
 
-A local development stack for motion telemetry, persistence, demo inference and Grafana. Two telemetry sources exist:
+A local, containerised pipeline that carries six-axis motion telemetry (acceleration and angular velocity) over MQTT into a Python worker, persists every sample in PostgreSQL, scores fixed-size windows with a fall detector, publishes the results back over MQTT, and shows readings and predictions in Grafana. Telemetry comes from a deterministic **simulator** or from a live **iPhone running Phyphox**.
 
-- **Simulator** — deterministic, seeded; the source for repeatable end-to-end checks.
-- **Phyphox producer** — live iPhone motion data from Phyphox Remote Access (opt-in).
+> Predictions are model outputs, not confirmed falls. Only a **demo detector** exists today; the real model is not in the repository (see [Status](#status)).
 
-```text
-iPhone Phyphox Remote Access  HTTP GET /get?accX&accY&accZ&gyroX&gyroY&gyroZ
-    → digitaltwin-phyphox producer (polls, validates, one sample per poll)
-    → MQTT fall/v1/devices/phyphox-iphone-01/telemetry (QoS 1, canonical TelemetrySample)
-    → worker (unchanged) → PostgreSQL → predictions → Grafana
+## Contents
+
+- [Status](#status)
+- [Architecture](#architecture)
+- [Repository layout](#repository-layout)
+- [Prerequisites](#prerequisites)
+- [Run the full pipeline](#run-the-full-pipeline)
+- [Live data from an iPhone (Phyphox)](#live-data-from-an-iphone-phyphox)
+- [Run components on the host](#run-components-on-the-host)
+- [Configuration](#configuration)
+- [MQTT topics and broker permissions](#mqtt-topics-and-broker-permissions)
+- [Data model](#data-model)
+- [Tests and checks](#tests-and-checks)
+- [Further documentation](#further-documentation)
+- [Limitations](#limitations)
+
+## Status
+
+| Part | State |
+|---|---|
+| Telemetry/inference contracts, topics | Implemented (`src/digitaltwin/schemas/`, `src/digitaltwin/topics.py`) |
+| Deterministic simulator | Implemented (`digitaltwin-simulate`) |
+| Worker: ingest, windowing, detector, outbox publishing | Implemented (`digitaltwin-worker`) |
+| Detector | **Demo only** (`demo-v1`). `DIGITALTWIN_MODEL_MODE=real` fails at startup: no model artifact or manifest is available |
+| Grafana dashboard | Implemented, provisioned automatically |
+| Phyphox iPhone producer | Implemented and unit-tested (`digitaltwin-phyphox`); **live iPhone verification pending** |
+| `fall_detection` prototype package | Schemas, ORM models, repositories and YAML config only; no runnable service yet |
+| ESP32/MPU6050 firmware | Deferred |
+| FIWARE / Orion / Cygnus | Out of scope for this runtime |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  sim["Simulator<br/>digitaltwin-simulate"] -->|"TelemetrySample JSON, QoS 1"| broker
+  phone["iPhone Phyphox<br/>Remote Access"] -->|"HTTP GET /get"| producer["Phyphox producer<br/>digitaltwin-phyphox"]
+  producer -->|"TelemetrySample JSON, QoS 1"| broker["Mosquitto<br/>fall/v1/devices/{id}/telemetry"]
+  broker --> worker["Worker<br/>digitaltwin-worker"]
+  worker -->|"samples, predictions, outbox"| db[("PostgreSQL")]
+  worker -->|"InferenceResult JSON, QoS 1"| inf["Mosquitto<br/>fall/v1/devices/{id}/inference"]
+  db -->|"read-only grafana_reader"| grafana["Grafana<br/>127.0.0.1:3000"]
 ```
 
-The producer stores nothing itself: it only turns each successful poll into one canonical telemetry message. The worker persists, windows and scores it exactly as it does simulator data.
+What the worker does with each telemetry message (`src/digitaltwin/worker.py`):
 
-> **Status:** the producer is implemented and unit-tested. It has **not yet been verified against a real iPhone**: the selected Phyphox channel, units, axis orientation, gravity behaviour and achievable poll rate still need a manual smoke test (see [Verify on a real iPhone](#verify-on-a-real-iphone)).
+1. Validates the topic and payload against `TelemetrySample` and checks that the payload's `device_id` matches the topic (`src/digitaltwin/ingest.py`). Invalid messages are logged and dropped.
+2. Inserts the sample idempotently, keyed by `(device_id, boot_id, seq)`, so QoS 1 redelivery creates no duplicates.
+3. Builds complete, non-overlapping windows of `DIGITALTWIN_WINDOW_SIZE` samples (default 100) per device and boot. A window never spans a sequence gap or a boot change (`src/digitaltwin/windowing.py`).
+4. Scores each new window and stores the prediction together with an outbox row in one transaction.
+5. Publishes pending outbox rows at QoS 1 and marks them delivered. Failed publishes stay pending for retry.
+
+On startup the worker first scores any complete windows already in the database, so a restart loses nothing. The demo detector (`src/digitaltwin/detectors.py`) scores a window by its peak angular-velocity magnitude divided by √3, capped at 1, and labels it a fall when the score is at least 0.5. It exists only to exercise the data path.
+
+### Compose services
+
+| Service | Role | Starts with |
+|---|---|---|
+| `mosquitto` | MQTT broker; password and ACL authentication on port 1883 | `up` |
+| `postgres` | PostgreSQL 16 | `up` |
+| `migrate` | One-shot `alembic upgrade head` | `up` |
+| `grafana-db-setup` | One-shot: creates the read-only `grafana_reader` role | `up` |
+| `worker` | `digitaltwin-worker` | `up` |
+| `grafana` | Grafana 11.6 bound to `127.0.0.1:3000`, datasource and dashboard provisioned | `up` |
+| `simulator` | `digitaltwin-simulate`: a finite run, then exits | `--profile simulator` |
+| `phyphox-producer` | `digitaltwin-phyphox`: polls the phone until stopped | `--profile phyphox` |
+
+## Repository layout
+
+```text
+src/digitaltwin/          runtime package
+  schemas/                TelemetrySample, InferenceResult (Pydantic contracts)
+  models/, db/            SQLAlchemy models: telemetry_sample, prediction, outbox_message
+  repositories/           sample and inference persistence
+  simulator/              deterministic generator + CLI
+  producers/phyphox.py    Phyphox HTTP → MQTT producer
+  worker.py, windowing.py, detectors.py, ingest.py, publisher.py, topics.py, config.py
+src/fall_detection/       prototype persistence package (sessions, derived events, ground truth)
+alembic/                  migrations (0001 runtime tables, 0002 prototype tables)
+configs/                  non-secret YAML defaults for the fall_detection prototype
+docker/                   Mosquitto config and ACL, Grafana reader-role SQL
+grafana/                  datasource and dashboard provisioning
+scripts/                  gen-mosquitto-auth.sh (broker password file)
+spec/                     phase specifications 00–06
+tests/                    unit and PostgreSQL-backed tests
+docs/                     guides, research notes, design specs and plans
+```
 
 ## Prerequisites
 
-- Docker with Docker Compose
-- Python 3.13 and `uv` (for running checks or the producer on the host)
-- An iPhone with Phyphox installed
-- A **trusted private network** shared by the iPhone and this computer
+- Docker with Docker Compose v2
+- Python 3.13 and [`uv`](https://docs.astral.sh/uv/), for tests and for running components on the host
+- For live data: an iPhone with Phyphox, on the same trusted private network as this computer
 
-**Trust boundary.** Phyphox Remote Access is unauthenticated plain HTTP: anyone on the network can read the phone's sensor data and control the experiment. The MQTT broker's LAN listener is plaintext. Use a private Wi-Fi network or a password-protected hotspot you control, non-sensitive test motion only, and development-only passwords.
+## Run the full pipeline
 
-## 1. Start Phyphox Remote Access
+These steps run everything in Compose and drive it with the simulator.
 
-1. Open a Phyphox experiment that records **acceleration including gravity** (not linear acceleration) and the gyroscope, and whose data buffers are named exactly `accX`, `accY`, `accZ`, `gyroX`, `gyroY`, `gyroZ`. Buffer names differ between experiments; step 4 shows how to check them.
-2. In the experiment menu, enable **Allow remote access**. Phyphox shows a URL such as `http://192.168.0.11:8080` (on iOS the default port is 80 unless changed in Phyphox settings).
-3. Start the measurement (▶). `/get` only returns data while the experiment is running.
-4. From this computer, confirm the phone is reachable and list the buffers the experiment returns (names only, no values):
-
-   ```bash
-   curl -s 'http://<phone-address>/get?accX&accY&accZ&gyroX&gyroY&gyroZ' \
-     | python3 -c 'import json,sys; print(sorted(json.load(sys.stdin)["buffer"]))'
-   ```
-
-   All six names must appear.
-
-Keep Phyphox in the foreground with the screen on; background operation is untested.
-
-## 2. Configure local settings
-
-If you have no `.env` yet, copy the template; otherwise add the `PHYPHOX_*` block from `.env.example` to your existing `.env` by hand:
+### 1. Create the local environment file
 
 ```bash
-cp .env.example .env   # only if .env does not exist yet
+cp .env.example .env
 ```
 
-Then edit `.env` in your editor (not via shell commands, which end up in history):
+Edit `.env` in your editor and replace every `replace-with-…` placeholder, at least `GRAFANA_ADMIN_PASSWORD` and `GRAFANA_DB_PASSWORD`, plus `PHYPHOX_MQTT_PASSWORD` if you will use the iPhone. `.env` is git-ignored; never commit it. The development defaults for the worker and demo-device MQTT passwords work as they are, but they are not secrets.
 
-| Variable | Meaning |
-|---|---|
-| `PHYPHOX_BASE_URL` | The exact address Phyphox displays under Remote Access, e.g. `http://192.168.0.11:8080`. No query string, credentials or fragment; a trailing slash is fine. The producer appends `/get?accX&accY&accZ&gyroX&gyroY&gyroZ` itself. |
-| `PHYPHOX_DEVICE_ID` | Device identity in telemetry; default `phyphox-iphone-01`. |
-| `PHYPHOX_POLL_INTERVAL_S` | Poll **target**, default `0.02` (20 ms ≈ 50 Hz). |
-| `PHYPHOX_HTTP_TIMEOUT_S` | Per-request timeout, default `1.0`. |
-| `PHYPHOX_MQTT_USERNAME` | Broker login; must equal the device ID so the ACL matches. |
-| `PHYPHOX_MQTT_PASSWORD` | A unique local development password (required; empty fails at startup). |
-
-The broker ACL lets `phyphox-iphone-01` **only publish** to `fall/v1/devices/phyphox-iphone-01/telemetry`; it cannot read any topic or publish inference. If you change the device ID, add a matching block to `docker/mosquitto/acl.conf`.
-
-## 3. Generate broker credentials and start the stack
-
-The Mosquitto password file is built from `.env`. Regenerating it **overwrites** `docker/mosquitto/passwd` with the worker, demo-device and Phyphox producer accounts:
+### 2. Generate the broker password file
 
 ```bash
 scripts/gen-mosquitto-auth.sh
-docker compose up -d                       # broker, database, worker, Grafana
-docker compose restart mosquitto           # only if it was already running
 ```
 
-## 4. Run the producer
+This runs `mosquitto_passwd` in the `eclipse-mosquitto:2` image and writes `docker/mosquitto/passwd` (git-ignored) with three accounts: `worker`, `demo-esp32-01` and `phyphox-iphone-01`. It **overwrites** the file each time. Run it again whenever you change MQTT credentials in `.env`, then `docker compose restart mosquitto`.
 
-In Compose (opt-in profile; the default `docker compose up` does not start it):
+### 3. Start the stack
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs -f worker      # expect "subscribed to fall/v1/devices/+/telemetry"
+```
+
+`migrate` and `grafana-db-setup` run once and exit; the other four services stay up.
+
+### 4. Publish simulated telemetry
+
+```bash
+docker compose --profile simulator run --rm simulator \
+  digitaltwin-simulate --start-utc "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+```
+
+By default the simulator publishes 300 samples at 50 Hz as device `demo-esp32-01`: 3 windows of 100 samples, under a fresh random `boot_id`. Every third window, starting with the first, is generated as fall-like motion. Those ground-truth labels are printed to stderr and never sent over MQTT. `--start-utc` stamps the samples with the current time. Without it they start at the fixed `2026-01-15T12:00:00Z`, which keeps runs reproducible but falls outside Grafana's default "last 6 hours" view.
+
+Other options (`--seed`, `--n-windows`, `--window-size`, `--fall-every-n-windows`, `--boot-id`, `--labels-out`, …) are listed by `digitaltwin-simulate --help`. The Compose service also reads the `SIM_*` values from `.env`.
+
+### 5. Check the results
+
+PostgreSQL:
+
+```bash
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
+  SELECT device_id, boot_id, count(*) AS samples, min(seq), max(seq)
+  FROM telemetry_sample GROUP BY device_id, boot_id;"'
+
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
+  SELECT p.device_id, p.window_start_seq, p.window_end_seq, p.label, round(p.score::numeric, 3) AS score,
+         p.mode, o.state AS outbox
+  FROM prediction p JOIN outbox_message o USING (prediction_id)
+  ORDER BY p.window_end_utc DESC LIMIT 10;"'
+```
+
+A default simulator run gives 300 samples and 3 predictions, all with `mode = demo` and `outbox = delivered`.
+
+Grafana: open <http://127.0.0.1:3000>, sign in as `admin` with your `GRAFANA_ADMIN_PASSWORD`, open **Fall Detection Observability**, pick the device in the **device** selector, and set the time range to cover the run. The panels show acceleration (m/s²), angular velocity (rad/s), prediction scores and a prediction table.
+
+### Stop or reset
+
+```bash
+docker compose down        # stop, keep data
+docker compose down -v     # stop and delete broker, database and Grafana volumes
+```
+
+## Live data from an iPhone (Phyphox)
+
+The `phyphox-producer` service polls Phyphox Remote Access on the phone (`/get?accX&accY&accZ&gyroX&gyroY&gyroZ`, target every 20 ms) and publishes each successful poll as a `TelemetrySample` for device `phyphox-iphone-01`. After setting `PHYPHOX_BASE_URL` and `PHYPHOX_MQTT_PASSWORD` in `.env` and regenerating the password file (step 2):
 
 ```bash
 docker compose --profile phyphox up -d phyphox-producer
 docker compose logs -f phyphox-producer
 ```
 
-Or on the host (connects to the broker at `localhost:1883` by default):
+Timestamps are the host's receive time (approximate, not sensor time), and polling is not lossless. **[docs/phyphox.md](docs/phyphox.md)** is the full guide: phone setup, settings, data semantics, checks and troubleshooting. Phyphox Remote Access is unauthenticated HTTP; use a trusted private network only.
+
+## Run components on the host
+
+Useful while developing. The infrastructure stays in Compose.
 
 ```bash
-uv run digitaltwin-phyphox
+uv sync
+docker compose up -d mosquitto postgres migrate
+docker compose stop worker            # if the Compose worker is running, avoid two consumers
+uv run digitaltwin-worker             # reads DIGITALTWIN_* from .env (localhost defaults)
 ```
 
-Startup logs the device, boot ID and poll target. Every 10 s it logs the **achieved** success rate with counts of failed polls and scheduler overruns. A configuration error exits immediately with code 2, naming the field (rejected values are never echoed).
-
-## What the data means
-
-- **Strict validation.** Each poll requires all six buffers present, non-empty, numeric and finite; the latest value of each is used. Any missing, empty, `null`, string, boolean, NaN or infinite value — or any HTTP error, timeout or invalid JSON — rejects the whole poll. Nothing is replaced with zero, and a rejected poll publishes nothing and consumes no sequence number.
-- **Acceleration is forwarded unchanged,** including gravity. Nothing is subtracted from any axis. Units are whatever the Phyphox channel provides — documented as m/s² for acceleration and rad/s for gyroscope.
-- **Timestamps are approximate.** `ts_utc` is this computer's UTC time when the HTTP response arrived. It includes network and scheduling latency; it is **not** the sensor's event time.
-- **20 ms is a target, not a guarantee.** The loop polls on a fixed 20 ms grid; when a poll or publish runs late, missed slots are skipped (counted as overruns), never replayed in a burst. Polling is not lossless: samples the phone took between polls are not seen. No 50 Hz, gap-free or sensor-rate claim is made — read the achieved rate in the logs.
-- **Repeats are kept.** If the phone returns the same values twice, both polls are published as separate samples with distinct sequence numbers.
-- **Identity.** Each producer process gets a new `boot_id`; `seq` starts at 0 and advances only after the broker acknowledges the publish. A failed publish is retried with the identical sample, so QoS 1 redelivery stays idempotent in the database.
-
-## Inspect the results
-
-Recent stored samples:
+In a second terminal, the simulator connects as its device ID, so it needs that device's password instead of the worker's:
 
 ```bash
-docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
-  SELECT boot_id, count(*), min(event_time), max(event_time)
-  FROM telemetry_sample WHERE device_id = '\''phyphox-iphone-01'\''
-  GROUP BY boot_id ORDER BY max(event_time) DESC LIMIT 5;"'
+set -a; . ./.env; set +a
+DIGITALTWIN_MQTT_PASSWORD="$SIMULATOR_MQTT_PASSWORD" uv run digitaltwin-simulate \
+  --start-utc "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 ```
 
-At-rest sanity check — with the phone lying still, acceleration magnitude should be about 9.81 if the channel includes gravity in m/s²:
+The Phyphox producer runs on the host with `uv run digitaltwin-phyphox`. It reads `PHYPHOX_*` from `.env` and connects to `localhost:1883`.
+
+Migrations can also be applied from the host with `uv run alembic upgrade head`, which uses `DIGITALTWIN_DATABASE_URL`.
+
+## Configuration
+
+All settings come from environment variables, optionally loaded from `.env`. [.env.example](.env.example) documents every variable.
+
+| Prefix | Read by | Covers |
+|---|---|---|
+| *(none)* | Compose, `scripts/gen-mosquitto-auth.sh` | ports, broker accounts, Postgres bootstrap, Grafana passwords |
+| `DIGITALTWIN_` | `src/digitaltwin/config.py` | worker MQTT and database connection, `MODEL_MODE` (`demo`/`real`), `WINDOW_SIZE`, `SAMPLE_RATE_HZ`, `LOG_LEVEL` |
+| `SIM_` | `src/digitaltwin/simulator/generator.py` | simulator device, boot, seed, windows, sample rate, start time |
+| `PHYPHOX_` | `src/digitaltwin/producers/phyphox.py` | phone URL, poll interval, HTTP timeout, producer MQTT account |
+| `FALL_DETECTION_` | `src/fall_detection/config.py` | prototype package settings; YAML defaults live in `configs/` |
+
+Inside Compose, the services get their broker and database hosts (`mosquitto`, `postgres`) from `docker-compose.yaml`. The `localhost` values in `.env` apply to processes started on the host.
+
+## MQTT topics and broker permissions
+
+| Topic | Payload | Published by | Read by |
+|---|---|---|---|
+| `fall/v1/devices/{device_id}/telemetry` | `TelemetrySample` (`src/digitaltwin/schemas/telemetry.py`) | simulator, Phyphox producer | worker |
+| `fall/v1/devices/{device_id}/inference` | `InferenceResult` (`src/digitaltwin/schemas/inference.py`) | worker (from the outbox) | `demo-esp32-01` for its own topic (the Phyphox account is write-only) |
+
+Anonymous access is disabled on port 1883. Per-account permissions in [docker/mosquitto/acl.conf](docker/mosquitto/acl.conf):
+
+- `worker` reads all telemetry and writes all inference.
+- `demo-esp32-01` writes its own telemetry and reads its own inference.
+- `phyphox-iphone-01` may only write its own telemetry.
+
+Port 1884 is a loopback-only listener inside the container, used by the health check. To add a device, add an ACL block, add its account to `scripts/gen-mosquitto-auth.sh`, and regenerate the password file.
+
+## Data model
+
+Created by `alembic/versions/0001_initial.py`:
+
+| Table | Content | Key |
+|---|---|---|
+| `telemetry_sample` | one row per accepted sample: `event_time`, `received_at`, `accel_x/y/z` (m/s²), `gyro_x/y/z` (rad/s), `schema_version` | `(device_id, boot_id, seq)` |
+| `prediction` | one row per scored window: sequence and UTC bounds, `label`, `score`, `model_version`, `mode`, `created_at` | `prediction_id` |
+| `outbox_message` | pending MQTT publication of a prediction: `topic`, `payload`, `state` (`pending`/`delivered`/`failed`), attempts, last error | `id` |
+
+`alembic/versions/0002_fall_detection_schema.py` adds the prototype's `fall_session`, `fall_telemetry_sample`, `fall_activity_transition`, `fall_suspected_fall_event` and `fall_simulation_ground_truth` tables. The current runtime does not write to them. Grafana's `grafana_reader` role can `SELECT` only `telemetry_sample` and `prediction`.
+
+## Tests and checks
+
+The repository-backed tests need a PostgreSQL database named `digitaltwin_test`. Create it once in the Compose database:
 
 ```bash
-docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
-  SELECT avg(sqrt(accel_x^2 + accel_y^2 + accel_z^2)) AS g_estimate
-  FROM (SELECT * FROM telemetry_sample WHERE device_id = '\''phyphox-iphone-01'\''
-        ORDER BY event_time DESC LIMIT 200) recent;"'
+docker compose up -d postgres
+docker compose exec postgres sh -c 'createdb -U "$POSTGRES_USER" digitaltwin_test'   # errors harmlessly if it exists
 ```
 
-Grafana runs at <http://127.0.0.1:3000>. Open **Fall Detection Observability**, choose `phyphox-iphone-01` in the **device** selector, and narrow the time range to the last 5–15 minutes. Predictions are demo-model outputs, not confirmed falls.
-
-## Simulator
-
-The deterministic simulator remains available and unaffected:
+Then:
 
 ```bash
-docker compose --profile simulator run --rm simulator
+uv sync
+uv run pytest                 # unit + database tests
+uv run ruff check .
 ```
 
-## Troubleshooting
+Override the test database with `TEST_DATABASE_URL` (runtime tables) and `FALL_DETECTION_TEST_DATABASE_URL` (prototype tables). Both default to `postgresql+asyncpg://digitaltwin:digitaltwin@localhost:5432/digitaltwin_test`. Each test drops and recreates the tables, so never point them at a database you care about.
 
-- **Every poll fails (`URLError`, `TimeoutError`):** Remote Access is off, the experiment is stopped, the address/port differs from `PHYPHOX_BASE_URL`, or the phone and computer are on different networks. Try the `curl` check in step 1. Inside Compose the container reaches the phone through the host's network; a host firewall or VPN can block it.
-- **Responses rejected ("missing buffer …"):** the running experiment does not expose all six buffer names. Pick an experiment providing both accelerometer and gyroscope with exactly those names.
-- **Config error at startup:** the log names the field — usually an empty `PHYPHOX_BASE_URL` or `PHYPHOX_MQTT_PASSWORD`, or a URL containing a query string or credentials.
-- **Publish keeps retrying:** the broker is down or rejects the login. Check `docker compose logs mosquitto`; make sure you regenerated `docker/mosquitto/passwd` after setting the password, and restarted Mosquitto.
-- **ACL denial in broker logs:** the username must equal the device ID, and `acl.conf` must have a block for that device.
-- **Low achieved rate / many overruns:** Wi-Fi latency or a slow phone. Raise `PHYPHOX_POLL_INTERVAL_S` or move closer to the access point; the rate is what it is — the producer does not fill gaps.
-- **No data in Grafana:** select the right device and a recent time range; confirm rows exist with the query above.
+Other checks used in this project:
 
-## Verify on a real iPhone
+```bash
+docker compose --profile phyphox --profile simulator config --quiet
+bash -n scripts/gen-mosquitto-auth.sh
+```
 
-Not yet done. To complete it: run the producer against the phone for a minute, record the achieved rate from the logs, confirm rows arrive with one `boot_id` and increasing `seq`, confirm the at-rest magnitude is about 9.81, and note which physical axis carries gravity for your phone orientation.
+## Further documentation
+
+- [spec/](spec/README.md): product scope and phase specifications, including the end-to-end acceptance matrix ([spec/06](spec/06-end-to-end-verification.md))
+- [docs/phyphox.md](docs/phyphox.md): iPhone/Phyphox guide
+- [CONTEXT.md](CONTEXT.md): domain vocabulary (device, boot, inference window, prediction, outbox…)
+- [data_flow.md](data_flow.md) and [state_machines.md](state_machines.md): data movement and lifecycle states
+- `docs/research/`, `docs/superpowers/`: research notes, design specs and implementation plans
+
+## Limitations
+
+- **No real model.** Real mode needs the trained artifact, a versioned manifest, preprocessing details and labelled evaluation data, none of which are in the repository. Until then predictions come from the demo detector and say nothing about real falls.
+- **Development security only.** MQTT is plaintext on the LAN (no TLS), and Phyphox Remote Access is unauthenticated HTTP. Use a trusted private network and development passwords, and no real-person data without consent.
+- **No retention policy.** All samples and predictions are kept.
+- **iPhone path not yet verified on a device.** See [docs/phyphox.md](docs/phyphox.md#verify-on-a-real-iphone).
+
+## License
+
+[MIT](LICENSE)
