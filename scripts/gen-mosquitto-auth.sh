@@ -18,6 +18,8 @@ WORKER_USER="${WORKER_MQTT_USERNAME:-worker}"
 WORKER_PASS="${WORKER_MQTT_PASSWORD:-worker-dev-password}"
 DEV_USER="${SIMULATOR_MQTT_USERNAME:-demo-esp32-01}"
 DEV_PASS="${SIMULATOR_MQTT_PASSWORD:-demo-device-password}"
+PHYPHOX_USER="${PHYPHOX_MQTT_USERNAME:-phyphox-iphone-01}"
+PHYPHOX_PASS="${PHYPHOX_MQTT_PASSWORD:-replace-with-a-local-phyphox-password}"
 
 mkdir -p docker/mosquitto
 
@@ -27,8 +29,9 @@ docker run --rm \
   eclipse-mosquitto:2 \
   sh -c "mosquitto_passwd -b -c /work/passwd '${WORKER_USER}' '${WORKER_PASS}' && \
          mosquitto_passwd -b /work/passwd '${DEV_USER}' '${DEV_PASS}' && \
+         mosquitto_passwd -b /work/passwd '${PHYPHOX_USER}' '${PHYPHOX_PASS}' && \
          chown 1883:1883 /work/passwd && \
          chmod 644 /work/passwd"
 
-echo "Wrote docker/mosquitto/passwd (worker + ${DEV_USER}, readable by the mosquitto user)."
+echo "Wrote docker/mosquitto/passwd (worker, ${DEV_USER}, ${PHYPHOX_USER}; readable by the mosquitto user)."
 echo "If you add devices, edit docker/mosquitto/acl.conf and re-run this script."
