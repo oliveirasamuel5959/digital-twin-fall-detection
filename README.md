@@ -11,6 +11,7 @@ A local, containerised pipeline that carries six-axis motion telemetry (accelera
 - [Repository layout](#repository-layout)
 - [Prerequisites](#prerequisites)
 - [Run the full pipeline](#run-the-full-pipeline)
+  - [Watch MQTT traffic](#watch-mqtt-traffic)
 - [Live data from an iPhone (Phyphox)](#live-data-from-an-iphone-phyphox)
 - [Run components on the host](#run-components-on-the-host)
 - [Configuration](#configuration)
@@ -157,6 +158,40 @@ docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
 A default simulator run gives 300 samples and 3 predictions, all with `mode = demo` and `outbox = delivered`.
 
 Grafana: open <http://127.0.0.1:3000>, sign in as `admin` with your `GRAFANA_ADMIN_PASSWORD`, open **Fall Detection Observability**, pick the device in the **device** selector, and set the time range to cover the run. The panels show acceleration (m/s²), angular velocity (rad/s), prediction scores and a prediction table.
+
+Grafana applies `GRAFANA_ADMIN_PASSWORD` only when its data volume is first created. If the password in `.env` changed afterwards, or was changed in the UI, sign-in fails. To set it back to the `.env` value without putting it on the command line:
+
+```bash
+set -a; . ./.env; set +a
+printf '%s\n' "$GRAFANA_ADMIN_PASSWORD" \
+  | docker compose exec -T grafana grafana cli admin reset-admin-password --password-from-stdin
+```
+
+### Watch MQTT traffic
+
+The broker rejects anonymous clients, so a subscriber needs an account the ACL allows. These commands run `mosquitto_sub` inside the broker container. They pass credentials from `.env` by variable name, so the password never appears on the host's command line.
+
+Inference results for the demo device (`demo-esp32-01` may read only its own inference topic). Start this first, then run the simulator in another terminal:
+
+```bash
+set -a; . ./.env; set +a
+export MQTT_USER="$SIMULATOR_MQTT_USERNAME" MQTT_PASS="$SIMULATOR_MQTT_PASSWORD"
+docker compose exec -T -e MQTT_USER -e MQTT_PASS mosquitto sh -c \
+  'exec mosquitto_sub -h 127.0.0.1 -p 1883 -u "$MQTT_USER" -P "$MQTT_PASS" -t "fall/v1/devices/$MQTT_USER/inference" -v -C 3'
+```
+
+`-C 3` exits after three messages, one per window of a default run. Results are not retained, so only predictions made while the subscriber runs appear.
+
+All telemetry (only the `worker` account may read it; add `-C 5` to stop after five messages):
+
+```bash
+set -a; . ./.env; set +a
+export MQTT_USER="$WORKER_MQTT_USERNAME" MQTT_PASS="$WORKER_MQTT_PASSWORD"
+docker compose exec -T -e MQTT_USER -e MQTT_PASS mosquitto sh -c \
+  'exec mosquitto_sub -h 127.0.0.1 -p 1883 -u "$MQTT_USER" -P "$MQTT_PASS" -t "fall/v1/devices/+/telemetry" -v'
+```
+
+Press **Ctrl-C** to stop.
 
 ### Stop or reset
 
