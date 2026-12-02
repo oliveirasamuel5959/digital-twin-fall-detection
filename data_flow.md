@@ -32,7 +32,7 @@
 **Sink:** Locally bound Grafana dashboard panels and prediction table.
 **Transformations:** The device selector and dashboard time picker constrain persisted queries; telemetry uses `event_time`, predictions use `window_end_utc`. The reader is limited to `SELECT` on those two tables and has no access to prototype `fall_*` tables.
 **Shape at each step:** PostgreSQL sample/prediction rows → Grafana PostgreSQL datasource → acceleration, angular-velocity, prediction charts and prediction table.
-**Source:** `compose.yaml`, `docker/postgres/grafana-reader.sql`, `grafana/provisioning/datasources/postgres.yaml`, `grafana/dashboards/fall-detection.json`.
+**Source:** `docker-compose.yaml`, `docker/postgres/grafana-reader.sql`, `grafana/provisioning/datasources/postgres.yaml`, `grafana/dashboards/fall-detection.json`.
 
 ## Prediction publication
 

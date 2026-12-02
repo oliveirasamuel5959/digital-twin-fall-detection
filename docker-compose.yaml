@@ -144,6 +144,7 @@ services:
       SIM_WINDOW_SIZE: ${SIM_WINDOW_SIZE:-100}
       SIM_SAMPLE_RATE_HZ: ${SIM_SAMPLE_RATE_HZ:-50}
       SIM_FALL_EVERY_N_WINDOWS: ${SIM_FALL_EVERY_N_WINDOWS:-3}
+    command: ["digitaltwin-simulate"]
     restart: "no"
 
   # Opt-in Phyphox HTTP producer: polls the phone's Remote Access /get and

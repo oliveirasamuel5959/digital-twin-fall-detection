@@ -125,7 +125,7 @@ Grafana runs at <http://127.0.0.1:3000>. Open **Fall Detection Observability**, 
 The deterministic simulator remains available and unaffected:
 
 ```bash
-docker compose --profile simulator run --rm simulator digitaltwin-simulate
+docker compose --profile simulator run --rm simulator
 ```
 
 ## Troubleshooting
