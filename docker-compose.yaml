@@ -146,6 +146,27 @@ services:
       SIM_FALL_EVERY_N_WINDOWS: ${SIM_FALL_EVERY_N_WINDOWS:-3}
     restart: "no"
 
+  # Opt-in Phyphox HTTP producer: polls the phone's Remote Access /get and
+  # publishes canonical telemetry. Needs PHYPHOX_BASE_URL and
+  # PHYPHOX_MQTT_PASSWORD in .env; empty values fail fast with a config error.
+  phyphox-producer:
+    build: .
+    profiles: ["phyphox"]
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      PHYPHOX_BASE_URL: ${PHYPHOX_BASE_URL:-}
+      PHYPHOX_DEVICE_ID: ${PHYPHOX_DEVICE_ID:-phyphox-iphone-01}
+      PHYPHOX_POLL_INTERVAL_S: ${PHYPHOX_POLL_INTERVAL_S:-0.02}
+      PHYPHOX_HTTP_TIMEOUT_S: ${PHYPHOX_HTTP_TIMEOUT_S:-1.0}
+      PHYPHOX_MQTT_HOST: mosquitto
+      PHYPHOX_MQTT_PORT: "1883"
+      PHYPHOX_MQTT_USERNAME: ${PHYPHOX_MQTT_USERNAME:-phyphox-iphone-01}
+      PHYPHOX_MQTT_PASSWORD: ${PHYPHOX_MQTT_PASSWORD:-}
+    command: ["digitaltwin-phyphox"]
+    restart: unless-stopped
+
 volumes:
   mosquitto_data:
   postgres_data:
