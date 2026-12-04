@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Iterable
 from uuid import uuid4
 
 from aiomqtt import Client
@@ -13,6 +14,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from digitaltwin.config import Settings
 from digitaltwin.detectors import Detector, build_detector
 from digitaltwin.ingest import validate_telemetry_message
+from digitaltwin.models.sample import TelemetrySampleRecord
 from digitaltwin.publisher import publish_outbox_record
 from digitaltwin.repositories.inference_repository import InferenceRepository
 from digitaltwin.repositories.sample_repository import SampleRepository
@@ -32,8 +34,20 @@ async def process_available_windows(
     detector: Detector,
     window_size: int,
 ) -> int:
-    windows = complete_windows(await repository.load_samples(), window_size)
+    """Predict every unrecorded window in the whole history (startup recovery)."""
+    samples = await repository.load_samples()
     existing = await repository.predicted_window_identities(detector.model_version)
+    return await predict_windows(repository, detector, samples, existing, window_size)
+
+
+async def predict_windows(
+    repository: InferenceRepository,
+    detector: Detector,
+    samples: Iterable[TelemetrySampleRecord],
+    existing: set[tuple[str, object, int, int]],
+    window_size: int,
+) -> int:
+    windows = complete_windows(samples, window_size)
     saved = 0
     for window in windows:
         identity = (window.device_id, window.boot_id, window.start_seq, window.end_seq)
@@ -67,7 +81,15 @@ async def process_new_sample(
 ) -> int:
     if not await sample_repository.insert(sample):
         return 0
-    return await process_available_windows(inference_repository, detector, window_size)
+    tail = await inference_repository.load_stream_tail(
+        sample.device_id, sample.boot_id, sample.seq, detector.model_version
+    )
+    if not tail:
+        return 0
+    existing = await inference_repository.predicted_window_identities(
+        detector.model_version, stream=(sample.device_id, sample.boot_id, tail[0].seq)
+    )
+    return await predict_windows(inference_repository, detector, tail, existing, window_size)
 
 
 async def drain_pending_outbox(client: Client, repository: InferenceRepository) -> None:
