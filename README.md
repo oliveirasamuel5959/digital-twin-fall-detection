@@ -12,6 +12,7 @@ A local, containerised pipeline that carries six-axis motion telemetry (accelera
 - [Prerequisites](#prerequisites)
 - [Run the full pipeline](#run-the-full-pipeline)
   - [Watch MQTT traffic](#watch-mqtt-traffic)
+  - [Test a topic subscription](#test-a-topic-subscription)
 - [Live data from an iPhone (Phyphox)](#live-data-from-an-iphone-phyphox)
 - [Run components on the host](#run-components-on-the-host)
 - [Configuration](#configuration)
@@ -192,6 +193,28 @@ docker compose exec -T -e MQTT_USER -e MQTT_PASS mosquitto sh -c \
 ```
 
 Press **Ctrl-C** to stop.
+
+### Test a topic subscription
+
+Use this to check that readings reach the broker, for example from the iPhone. It opens `mosquitto_sub` in the running broker container with `docker exec -it`, logged in as `worker`, the account that may read telemetry:
+
+```bash
+set -a; . ./.env; set +a
+export MQTT_USER="$WORKER_MQTT_USERNAME" MQTT_PASS="$WORKER_MQTT_PASSWORD"
+docker exec -it -e MQTT_USER -e MQTT_PASS digitaltwin-mosquitto-1 sh -c \
+  'exec mosquitto_sub -h 127.0.0.1 -p 1883 -u "$MQTT_USER" -P "$MQTT_PASS" -t "fall/v1/devices/phyphox-iphone-01/telemetry" -v'
+```
+
+Each line shows the topic followed by a JSON sample with `device_id`, `boot_id`, `seq`, `ts_utc`, `accel` and `gyro`. Press **Ctrl-C** to stop.
+
+| To | Change |
+|---|---|
+| Read the simulator instead | use the topic `fall/v1/devices/demo-esp32-01/telemetry` |
+| Read every device | use the topic `fall/v1/devices/+/telemetry` |
+| Stop after five messages | add `-C 5` after `-v` |
+| Give up after 10 seconds | add `-W 10` after `-v` |
+
+If nothing appears, check that a producer is publishing: for the iPhone, the experiment must be running and `docker compose logs -f phyphox-producer` should show successful polls. A topic the account may not read also stays silent, without an error. `worker` cannot read inference topics; see [MQTT topics and broker permissions](#mqtt-topics-and-broker-permissions).
 
 ### Stop or reset
 
