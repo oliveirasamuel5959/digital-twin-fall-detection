@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Export docs/architecture/architecture.drawio to an animated, editable SVG.
 #
-# Uses the headless draw.io image (it runs as root inside the container), then
+# Uses the headless draw.io image (it runs as root inside the container) and
+# inlines the icon images so the SVG renders on GitHub. It then
 # strips draw.io's per-label PNG fallbacks: browsers render the HTML labels, and
 # the fallbacks would make the SVG ~12x larger. The diagram stays embedded, so
 # the SVG opens in draw.io for editing.
@@ -14,7 +15,7 @@ cp "$dir/architecture.drawio" "$tmp/"
 chmod 777 "$tmp"
 
 docker run --rm --shm-size=1g -v "$tmp":/data rlespinasse/drawio-desktop-headless \
-  -x -f svg --embed-diagram -o /data/architecture.drawio.svg /data/architecture.drawio
+  -x -f svg --embed-diagram --embed-svg-images -o /data/architecture.drawio.svg /data/architecture.drawio
 
 python3 -I - "$tmp/architecture.drawio.svg" "$dir/architecture.drawio.svg" <<'PY'
 import re

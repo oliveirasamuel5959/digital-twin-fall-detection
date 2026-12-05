@@ -22,10 +22,10 @@ A local, containerised pipeline that carries six-axis motion telemetry (accelera
 ## Architecture
 
 <p align="center">
-  <img src="docs/architecture/architecture.drawio.svg" alt="End-to-end architecture: iPhone Phyphox, simulator and replay publish telemetry to Mosquitto; the worker ingests, windows, scores and stores it in PostgreSQL and publishes inference through an outbox; Grafana reads PostgreSQL; the bridge streams twin state to the avatar UI over SSE" width="100%">
+  <img src="docs/architecture/architecture.drawio.svg" alt="End-to-end architecture. On the Wi-Fi LAN, the iPhone runs Phyphox. On the host, the browser opens the avatar UI on 127.0.0.1:8090 and Grafana on 127.0.0.1:3000, uv run processes such as the CSV replay publish to the broker on port 1883, and the LSTM model folder is mounted read-only. Inside Docker Compose, the Phyphox producer and simulator publish telemetry to Mosquitto; the worker ingests, windows, scores and stores it in PostgreSQL (tables telemetry_sample, prediction, outbox_message) and publishes inference through an outbox; Grafana reads PostgreSQL; the bridge streams twin state to the avatar over SSE. Named volumes hold broker, database and Grafana data." width="100%">
 </p>
 
-Source: [docs/architecture/architecture.drawio](docs/architecture/architecture.drawio) (also embedded in the SVG, so either file opens in draw.io). Regenerate with `scripts/export-architecture.sh`.
+What runs where: the phone is on the Wi-Fi LAN; the browser, `uv run` tools and the model file are on the host; everything else runs in Docker Compose. Blue badges are the ports Compose publishes on the host: Grafana and the avatar only on `127.0.0.1`; the broker and database on all interfaces, so host tools (and, on a trusted LAN, other machines) can reach them. Source: [docs/architecture/architecture.drawio](docs/architecture/architecture.drawio) (also embedded in the SVG, so either file opens in draw.io). Regenerate with `scripts/export-architecture.sh`.
 
 What the worker does with each telemetry message (`src/digitaltwin/worker.py`):
 
