@@ -20,12 +20,13 @@ DEV_USER="${SIMULATOR_MQTT_USERNAME:-demo-esp32-01}"
 DEV_PASS="${SIMULATOR_MQTT_PASSWORD:-demo-device-password}"
 PHYPHOX_USER="${PHYPHOX_MQTT_USERNAME:-phyphox-iphone-01}"
 PHYPHOX_PASS="${PHYPHOX_MQTT_PASSWORD:-replace-with-a-local-phyphox-password}"
+BRIDGE_USER="${BRIDGE_MQTT_USERNAME:-bridge}"
+BRIDGE_PASS="${BRIDGE_MQTT_PASSWORD:-bridge-dev-password}"
 
 mkdir -p docker/mosquitto
 
 # Build into passwd.new and swap it in: mosquitto_passwd >= 2.1 refuses -c on an existing
 # file, and a failed run must not leave the broker without a password file.
-
 docker run --rm \
   -v "$PWD/docker/mosquitto:/work" \
   -w /work \
@@ -34,9 +35,10 @@ docker run --rm \
          mosquitto_passwd -b -c /work/passwd.new '${WORKER_USER}' '${WORKER_PASS}' && \
          mosquitto_passwd -b /work/passwd.new '${DEV_USER}' '${DEV_PASS}' && \
          mosquitto_passwd -b /work/passwd.new '${PHYPHOX_USER}' '${PHYPHOX_PASS}' && \
+         mosquitto_passwd -b /work/passwd.new '${BRIDGE_USER}' '${BRIDGE_PASS}' && \
          chown 1883:1883 /work/passwd.new && \
          chmod 644 /work/passwd.new && \
          mv -f /work/passwd.new /work/passwd"
 
-echo "Wrote docker/mosquitto/passwd (worker, ${DEV_USER}, ${PHYPHOX_USER}; readable by the mosquitto user)."
+echo "Wrote docker/mosquitto/passwd (worker, ${DEV_USER}, ${PHYPHOX_USER}, ${BRIDGE_USER}; readable by the mosquitto user)."
 echo "If you add devices, edit docker/mosquitto/acl.conf and re-run this script."

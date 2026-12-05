@@ -27,3 +27,14 @@
 **States:** no persisted lifecycle states
 **Eligibility:** a window is eligible when it is complete, contiguous, belongs to one device and boot, and has no recorded prediction for the selected model identity. Incomplete/gapped windows are not inferred; after a gap, a new contiguous run may form a window.
 **Source:** `src/digitaltwin/windowing.py`, `src/digitaltwin/worker.py`, `spec/03-windowing-and-inference.md:6-11`.
+
+## Fall alert (bridge)
+
+**States:** open, acknowledged
+**Initial:** open, created by the first prediction with `label = true` for the followed device while no alert is open.
+**Transitions:**
+- open → open: further fall predictions attach (prediction count, peak score, last window end).
+- open → acknowledged: `POST /api/alerts/{id}/ack`. Repeating it is a no-op; an unknown id is a 404.
+**Guards:** normal predictions never close an alert. After an acknowledgement, a fall prediction from the same boot whose window starts at or before the acknowledged alert's last window end is the same fall and opens nothing. Alerts live in bridge memory only.
+**Source:** `src/digitaltwin/bridge/alerts.py`, `spec/07-digital-twin-avatar.md`.
+
