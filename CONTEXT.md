@@ -9,6 +9,11 @@ An identity that emits canonical motion telemetry: the simulator, an iPhone runn
 _Avoid_: Client
 <!-- source: spec/00-product-and-domain.md:25 -->
 
+**Wear position**:
+Where on the body a real device is worn while capturing telemetry. The LSTM detector's recordings and live use assume the phone is worn at the waist; telemetry captured in another wear position is not comparable.
+_Avoid_: Placement, mount
+<!-- source: grilling session 2026-12-05 -->
+
 **Boot**:
 One device runtime session, identified by a boot ID; sequence numbers are monotonic within it.
 _Avoid_: Session, run
@@ -25,7 +30,7 @@ _Avoid_: Reading, event
 <!-- source: spec/00-product-and-domain.md:27 -->
 
 **Sample sequence**:
-The monotonic sequence number within a device boot, used to identify duplicates and gaps.
+The monotonic sequence number within a device boot, used to identify duplicates and gaps. A gap means samples are missing — from loss in transit or because the device was unreachable for too long — and no inference window spans it.
 _Avoid_: Sample index
 <!-- source: spec/00-product-and-domain.md:28 -->
 

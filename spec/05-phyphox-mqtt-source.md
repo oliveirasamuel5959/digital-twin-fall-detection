@@ -27,7 +27,7 @@ For each successful poll the producer emits one `TelemetrySample`:
 
 - `device_id`: configured stable identity (default `phyphox-iphone-01`) meeting the existing device-ID rules. Never a person's name, Apple ID, phone name or IP address.
 - `boot_id`: one random UUID per producer process. A restart starts a new boot.
-- `seq`: starts at 0 and advances by one after each broker-acknowledged publish. A rejected poll consumes no sequence number.
+- `seq`: starts at 0 and advances by one after each broker-acknowledged publish. A rejected poll consumes no sequence number, with one exception: after an **outage** (see Rate and timing) the next sample skips one sequence number, so its `seq` is two above the previous sample's.
 - `ts_utc`: host UTC time taken immediately after the HTTP response is received, before parsing. **It is an approximate receive timestamp** including network and scheduling latency, not the sensor's event time.
 - `accel` / `gyro`: the six latest values passed through unchanged. Gravity is not subtracted and axes are not rotated. Phyphox documents acceleration in m/s² and gyroscope in rad/s; this remains to be confirmed on the target iPhone.
 
@@ -39,6 +39,7 @@ Repeated identical readings are published as separate samples with distinct `seq
 - The loop polls on a fixed deadline grid. When a poll or publish overruns, missed deadlines are skipped and counted, never replayed as a catch-up burst.
 - Polling sees only the latest value at each request, so it is not lossless: samples the phone takes between polls are not captured, and no gap-free or sensor-rate claim is made.
 - The producer logs the achieved success rate, failed polls and overruns every 10 s, from monotonic time.
+- **Outage.** When more than 3 s of receive time separates two consecutive published samples, the producer skips one sequence number before the second one and logs the outage. The worker's existing gap rule then ends the gap-free run, so no inference window joins motion from before and after the outage. Shorter stalls do not break the run: the recordings the LSTM detector was validated on contain stalls of about 1–1.5 s.
 
 ## Publishing, retry and security
 
@@ -50,13 +51,15 @@ Repeated identical readings are published as separate samples with distinct `seq
 
 ## Acceptance criteria
 
-### Automated/software checks (implemented)
+### Automated/software checks
 
 - Parser accepts the six-buffer response shape and rejects missing, empty, non-numeric, boolean, NaN/Infinity and malformed-JSON responses.
 - Mapping produces samples that pass `validate_telemetry_message`, with receive-time `ts_utc`, unchanged axes and the configured device identity.
 - Scheduler tests (injected clock) show 20 ms grid polling, skipped missed deadlines, overrun counts and a monotonic-time rate.
 - Producer tests show sequence advancing only on acknowledged publish, failed polls consuming no sequence, identical-sample retry, a new boot ID per run, QoS 1 non-retained publishing and no subscription.
+- Producer tests show that a gap of more than 3 s between published samples skips exactly one sequence number, that a gap of 3 s or less skips none, and that a publish retry never skips one.
 - ACL tests show the producer can only write its own telemetry topic; worker and demo permissions are unchanged.
+- Export tests show a stored boot written in the collector CSV format reads back through `digitaltwin-replay` with the same values and spacing.
 - The worker, canonical schema, ingest path, windowing and simulator remain unchanged.
 
 ### iPhone bench checks (pending until verified on a device)
@@ -68,3 +71,27 @@ Repeated identical readings are published as separate samples with distinct `seq
 - Confirm rows persist with one `boot_id` and increasing `seq`, and the dashboard shows the device.
 - Test foreground/screen-lock behaviour and a producer restart (new boot, no window across it).
 - Do not mark the live-source bench acceptance complete until these checks pass. ESP32/MPU6050 support remains deferred to a future phase.
+
+## Live LSTM inference
+
+The worker runs in real mode (`DIGITALTWIN_MODEL_MODE=real`) on Phyphox telemetry exactly as it does on replayed CSVs ([ADR 0001](../docs/adr/0001-live-lstm-inference-parity.md)): 600-sample windows, a new one every 100 samples, each standardized on its own. Nothing in the worker changes for this.
+
+- **Wear position:** the phone is worn at the waist, as in the recordings the LSTM detector was validated on.
+- **Real-time means:** the first prediction about 600 samples after the producer starts (roughly 12–23 s), then one every 100 samples (roughly 2–4 s). Results go to Grafana and the existing inference topic; there is no push alerting.
+- **Export.** `digitaltwin-export` writes one stored boot in the collector CSV format (`timestamp,AccX,AccY,AccZ,GyroX,GyroY,GyroZ`, epoch seconds, acceleration as stored with gravity), so the same samples can be scored by the offline script and by `digitaltwin-replay`.
+
+### Bench protocol
+
+The producer runs on the host first; the Compose `phyphox` profile is checked only afterwards. Phone at the waist, Phyphox in the foreground, screen on.
+
+1. **At rest, 60 s.** Achieved rate, failures and overruns; |a| ≈ 9.81 m/s²; which axis carries gravity.
+2. **Normal activity, 2 min** (walk, sit, stand).
+3. **Five falls onto a mattress**, at least 30 s apart, each followed by about 5 s lying still. The operator writes down each fall's wall-clock start time (to about 1 s) in the bench notes under `docs/bench/`. These times score the run only; they are never stored as ground-truth labels.
+4. **Producer restart and screen lock.** A restart starts a new boot and no window spans it; record what a screen lock does.
+
+### Done when
+
+- Each of the five falls is followed by an LSTM fall prediction no later than one stride after the window that first contains the whole fall.
+- The normal-activity session has no more fall predictions per minute than `digitaltwin-replay` of `sensor_data_normal.csv`.
+- Every iPhone bench check above passes, and the bench notes report the achieved rate, the time one window covers, time to first prediction and the prediction interval, next to the same figures for the CSVs.
+- Each bench boot is exported and scored by the offline script; the bench notes compare its fall regions with the live ones.

@@ -35,6 +35,9 @@ The worker now has to run the same model live, on telemetry that arrives one sam
 - Re-running a window (restart recovery, replay) always gives the same result.
 - The model still sees data that differs from its training data in rate and, before scaling, in units.
   Per-window scaling hides the unit difference but also removes absolute magnitude from each window.
+- The validated CSVs come from the `fall-anomaly-detection` collector, which subtracts 9.81 from AccY; live
+  telemetry keeps gravity. Per-window scaling removes any constant per-feature offset, so the model input is
+  the same either way, and the live path does not copy the subtraction.
 
 ## Future work
 
