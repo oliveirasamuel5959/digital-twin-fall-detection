@@ -29,7 +29,7 @@ The producer stores nothing itself: it turns each successful poll into one canon
 
    All six names must appear.
 
-Locking the screen stops data, because Phyphox pauses the measurement; after unlocking, press ▶ again. Data was verified on a real iPhone on 2026-12-05.
+Locking the screen stops data, because Phyphox pauses the measurement; after unlocking, press ▶ again. Observed on a real iPhone on 2026-12-05.
 
 ## 2. Configure local settings
 
