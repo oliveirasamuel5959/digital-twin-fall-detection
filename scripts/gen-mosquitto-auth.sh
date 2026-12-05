@@ -23,15 +23,20 @@ PHYPHOX_PASS="${PHYPHOX_MQTT_PASSWORD:-replace-with-a-local-phyphox-password}"
 
 mkdir -p docker/mosquitto
 
+# Build into passwd.new and swap it in: mosquitto_passwd >= 2.1 refuses -c on an existing
+# file, and a failed run must not leave the broker without a password file.
+
 docker run --rm \
   -v "$PWD/docker/mosquitto:/work" \
   -w /work \
   eclipse-mosquitto:2 \
-  sh -c "mosquitto_passwd -b -c /work/passwd '${WORKER_USER}' '${WORKER_PASS}' && \
-         mosquitto_passwd -b /work/passwd '${DEV_USER}' '${DEV_PASS}' && \
-         mosquitto_passwd -b /work/passwd '${PHYPHOX_USER}' '${PHYPHOX_PASS}' && \
-         chown 1883:1883 /work/passwd && \
-         chmod 644 /work/passwd"
+  sh -c "rm -f /work/passwd.new && \
+         mosquitto_passwd -b -c /work/passwd.new '${WORKER_USER}' '${WORKER_PASS}' && \
+         mosquitto_passwd -b /work/passwd.new '${DEV_USER}' '${DEV_PASS}' && \
+         mosquitto_passwd -b /work/passwd.new '${PHYPHOX_USER}' '${PHYPHOX_PASS}' && \
+         chown 1883:1883 /work/passwd.new && \
+         chmod 644 /work/passwd.new && \
+         mv -f /work/passwd.new /work/passwd"
 
 echo "Wrote docker/mosquitto/passwd (worker, ${DEV_USER}, ${PHYPHOX_USER}; readable by the mosquitto user)."
 echo "If you add devices, edit docker/mosquitto/acl.conf and re-run this script."
