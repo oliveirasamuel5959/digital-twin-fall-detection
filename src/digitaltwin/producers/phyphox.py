@@ -317,7 +317,7 @@ class TelemetryProducer:
             gap_s = (received_at - self.last_received_at).total_seconds()
             if gap_s > self.outage_gap_s:
                 log.warning(
-                    "no sample published for %.1fs; skipping seq %d to break the window",
+                    "no sample published for %.2fs; skipping seq %d to break the window",
                     gap_s,
                     self.seq,
                 )

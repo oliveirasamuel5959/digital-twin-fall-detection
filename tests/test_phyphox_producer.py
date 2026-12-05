@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import urllib.error
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -438,7 +439,7 @@ def _published_seqs(publish: _RecordingPublish) -> list[int]:
     return [json.loads(payload)["seq"] for _, payload in publish.attempts]
 
 
-async def test_outage_longer_than_three_seconds_skips_one_sequence_number():
+async def test_outage_longer_than_three_seconds_skips_one_sequence_number(caplog):
     publish = _RecordingPublish()
     producer = TelemetryProducer(device_id="phyphox-iphone-01", publish=publish, sleep=_no_sleep)
 
@@ -448,6 +449,9 @@ async def test_outage_longer_than_three_seconds_skips_one_sequence_number():
 
     # The skipped number is a sequence gap, so the worker starts a new gap-free run.
     assert _published_seqs(publish) == [0, 2, 3]
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "skipping seq 1" in warnings[0].getMessage()
 
 
 async def test_gap_of_three_seconds_or_less_keeps_sequence_contiguous():
