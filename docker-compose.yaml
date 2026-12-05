@@ -138,6 +138,7 @@ services:
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     environment:
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 1s
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-replace-with-a-local-admin-password}
       POSTGRES_DB: ${POSTGRES_DB:-digitaltwin}

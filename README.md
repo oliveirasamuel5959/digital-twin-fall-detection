@@ -165,7 +165,7 @@ Avatar: open <http://127.0.0.1:8090>. It follows the most recently active device
 
 A default simulator run gives 300 samples and 3 predictions, all with `mode = demo` and `outbox = delivered`.
 
-Grafana: open <http://127.0.0.1:3000>, sign in as `admin` with your `GRAFANA_ADMIN_PASSWORD`, open **Fall Detection Observability**, pick the device in the **device** selector, and set the time range to cover the run. The panels show the accelerometer (m/s²) and gyroscope (rad/s) with red **Fall detected** regions for windows the LSTM predicted as falls (overlapping windows stack darker), the sample count, duration and measured sampling rate of the selected range, prediction scores and a prediction table. The dashboard refreshes every 5 s.
+Grafana: open <http://127.0.0.1:3000>, sign in as `admin` with your `GRAFANA_ADMIN_PASSWORD`, open **Fall Detection Observability**, pick the device in the **device** selector, and set the time range to cover the run. The panels show the accelerometer (m/s²) and gyroscope (rad/s) with red **Fall detected** regions for windows the LSTM predicted as falls (overlapping windows stack darker), color-coded cards for the sample count, duration and measured sampling rate of the selected range, prediction scores and a prediction table. The dashboard refreshes every 5 s.
 
 Grafana applies `GRAFANA_ADMIN_PASSWORD` only when its data volume is first created. If the password in `.env` changed afterwards, or was changed in the UI, sign-in fails. To set it back to the `.env` value without putting it on the command line:
 
@@ -290,7 +290,7 @@ To send live phone data instead, run the Phyphox producer ([docs/phyphox.md](doc
 
 ### 4. See the results
 
-**Grafana:** open <http://127.0.0.1:3000>, then **Fall Detection Observability**. Pick the device in **device** and set the time range to cover the run (**Last 5 minutes** while replaying). The accelerometer and gyroscope panels show a red **Fall detected** region for each window predicted as a fall; overlapping fall windows stack darker. The **Selected range** panel shows the sample count, duration and measured sampling rate. The dashboard refreshes every 5 s. If a new device is missing from the list, reload the page.
+**Grafana:** open <http://127.0.0.1:3000>, then **Fall Detection Observability**. Pick the device in **device** and set the time range to cover the run (**Last 5 minutes** while replaying). The accelerometer and gyroscope panels show a red **Fall detected** region for each window predicted as a fall; overlapping fall windows stack darker. Three cards show the selected range's **Samples** (green from 600, one LSTM window), **Duration** and **Sampling rate** (green from 24 Hz, orange from 15 Hz, red below). The dashboard refreshes every 5 s. If a new device is missing from the list, reload the page.
 
 **MQTT:** watch predictions as they are published:
 
