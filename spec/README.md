@@ -4,7 +4,7 @@ Purpose: index the agreed product scope and the small, independently verifiable 
 
 ## Scope
 
-Specify an MVP that carries iPhone motion telemetry from Phyphox (or simulated telemetry) through MQTT to Python processing, persists samples and predictions in PostgreSQL, and visualizes them in Grafana. The Phyphox path uses a Python producer that polls Phyphox Remote Access over HTTP and publishes the existing canonical telemetry contract, timestamped at host receive time. Python 3.13, `uv`, `src/digitaltwin`, Pydantic, async SQLAlchemy, and Docker Compose are required.
+Specify an MVP that carries iPhone motion telemetry from Phyphox (or simulated telemetry) through MQTT to Python processing, persists samples and predictions in PostgreSQL, and visualizes them in Grafana. The Phyphox path uses a Python producer that polls Phyphox Remote Access over HTTP and publishes the existing canonical telemetry contract: every new sensor reading is fetched, aligned to a fixed 25 Hz grid and timestamped with sensor time. Python 3.13, `uv`, `src/digitaltwin`, Pydantic, async SQLAlchemy, and Docker Compose are required.
 
 The first runtime excludes FIWARE/Orion/Cygnus. The repository currently has no model artifact, scaler, or labeled dataset. Demo mode therefore uses a clearly identified deterministic test detector; real-model mode requires the actual artifact and a versioned contract manifest and must fail clearly when either is absent.
 
@@ -17,6 +17,7 @@ The first runtime excludes FIWARE/Orion/Cygnus. The repository currently has no 
 5. [Observability dashboard](04-observability-dashboard.md) — Grafana datasource, filters, panels, and dashboard checks.
 6. [Phyphox iOS HTTP source](05-phyphox-mqtt-source.md) — Remote Access `/get` polling, strict six-axis validation, approximate receive-time timestamps, target poll rate, and producer MQTT permissions; ESP32 firmware is deferred.
 7. [End-to-end verification](06-end-to-end-verification.md) — acceptance matrix and implementation order.
+8. [Digital-twin avatar](07-digital-twin-avatar.md) — read-only bridge (activity estimate, presence, fall alerts over SSE) and the 3D avatar frontend that mirrors them.
 
 ## Cross-phase decisions
 

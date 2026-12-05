@@ -27,3 +27,36 @@
 **States:** no persisted lifecycle states
 **Eligibility:** a window is eligible when it is complete, contiguous, belongs to one device and boot, and has no recorded prediction for the selected model identity. Incomplete/gapped windows are not inferred; after a gap, a new contiguous run may form a window.
 **Source:** `src/digitaltwin/windowing.py`, `src/digitaltwin/worker.py`, `spec/03-windowing-and-inference.md:6-11`.
+
+## Fall alert (bridge)
+
+**States:** open, acknowledged
+**Initial:** open, created by the first prediction with `label = true` for the followed device while no alert is open.
+**Transitions:**
+- open → open: further fall predictions attach (prediction count, peak score, last window end).
+- open → acknowledged: `POST /api/alerts/{id}/ack`. Repeating it is a no-op; an unknown id is a 404.
+**Guards:** normal predictions never close an alert. After an acknowledgement, a fall prediction from the same boot whose window starts at or before the acknowledged alert's last window end is the same fall and opens nothing. Alerts live in bridge memory only.
+**Source:** `src/digitaltwin/bridge/alerts.py`, `spec/07-digital-twin-avatar.md`.
+
+## Avatar pose (frontend)
+
+**States:** offline, still, walking, running, falling, fallen
+**Initial:** offline (no bridge snapshot yet).
+**Transitions:**
+- Any pose → falling when a snapshot carries an open fall alert and the pose is neither falling nor fallen.
+- falling → fallen when the fall animation finishes.
+- falling/fallen stay put while the alert is open, whatever the activity, device presence or bridge connection.
+- Otherwise: offline when the bridge connection is lost, no device is followed or the device is offline; else still/walking/running from the activity estimate (`unknown` shows as still).
+**Source:** `frontend/src/avatar/machine.ts`, `spec/07-digital-twin-avatar.md`.
+
+## Phyphox stream (producer)
+
+**States:** starting, streaming, paused
+**Initial:** starting.
+**Transitions:**
+- starting → streaming once the newest timestamp of each sensor and the experiment session are read; history before that is never published.
+- streaming → paused when a response has `status.measuring` not true; the run breaks and the time anchor is dropped.
+- paused → streaming when readings arrive again; the first sample skips one `seq` and time is re-anchored.
+- streaming/paused → starting on a session change or a backlog over 8 MiB; the next run breaks.
+- A sensor gap over 3 s breaks the run without leaving streaming. Failed polls change no state.
+**Source:** `src/digitaltwin/producers/phyphox.py`, `src/digitaltwin/producers/resample.py`, `spec/05-phyphox-mqtt-source.md`.

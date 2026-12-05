@@ -35,6 +35,20 @@ class Settings(BaseSettings):
     lstm_window_size: int = 600
     lstm_stride: int = 100
 
+    # Avatar bridge (spec/07). Its own broker identity: it reads telemetry and inference.
+    bridge_mqtt_username: str = "bridge"
+    bridge_mqtt_password: str = ""
+    bridge_host: str = "127.0.0.1"
+    bridge_port: int = 8090
+    bridge_static_dir: Path | None = Path("frontend/dist")
+    # Follow this device only; unset follows the most recently active one.
+    bridge_device_id: str | None = None
+    # Activity estimate thresholds: std of |accel| in m/s², calibrated in ADR 0002.
+    bridge_walking_from: float = 0.6
+    bridge_running_from: float = 4.5
+    bridge_activity_window_s: float = 2.0
+    bridge_offline_after_s: float = 3.0
+
     log_level: str = "INFO"
 
     @field_validator("window_size", "lstm_window_size", "lstm_stride")

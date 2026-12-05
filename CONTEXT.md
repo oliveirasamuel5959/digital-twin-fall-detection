@@ -68,3 +68,18 @@ _Avoid_: Demo detector, ground truth
 A durable pending MQTT publication associated with a committed prediction, allowing delivery retries.
 _Avoid_: Queue item
 <!-- source: spec/00-product-and-domain.md:33 -->
+
+**Activity estimate**:
+A coarse still/walking/running reading of how much the wearer is moving, taken from recent telemetry samples. It is not a model output and never stands in for, or is mixed with, a prediction.
+_Avoid_: Activity prediction, activity classification
+<!-- source: docs/adr/0002-avatar-activity-heuristic.md -->
+
+**Fall alert**:
+A notice opened by a prediction that flags a fall. It stays open, collecting any further fall predictions, until a person acknowledges it. Like the prediction behind it, it is not a confirmed fall.
+_Avoid_: Fall event, confirmed fall, alarm
+<!-- source: spec/07-digital-twin-avatar.md -->
+
+**Avatar**:
+The twin's visual body for one device. While no fall alert is open its posture follows the activity estimate; while one is open it lies fallen. It is offline when the device stops sending telemetry.
+_Avoid_: Character, model (overloaded with the LSTM)
+<!-- source: spec/07-digital-twin-avatar.md -->

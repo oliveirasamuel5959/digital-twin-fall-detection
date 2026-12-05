@@ -32,6 +32,7 @@ A local, containerised pipeline that carries six-axis motion telemetry (accelera
 | Worker: ingest, windowing, detector, outbox publishing | Implemented (`digitaltwin-worker`) |
 | Detector | `demo-v1` by default; `DIGITALTWIN_MODEL_MODE=real` runs the Keras LSTM `base-w-600` (`lstm-base-w600-e19`) from the `fall-anomaly-detection` repository |
 | Grafana dashboard | Implemented, provisioned automatically |
+| Digital-twin avatar | Implemented (`digitaltwin-bridge` + `frontend/`): a 3D avatar that walks with the wearer and falls on a fall alert; see [spec/07](spec/07-digital-twin-avatar.md) |
 | Phyphox iPhone producer | Implemented and unit-tested (`digitaltwin-phyphox`); **live iPhone verification pending** |
 | `fall_detection` prototype package | Schemas, ORM models, repositories and YAML config only; no runnable service yet |
 | ESP32/MPU6050 firmware | Deferred |
@@ -70,6 +71,7 @@ On startup the worker first scores any complete windows already in the database,
 | `grafana-db-setup` | One-shot: creates the read-only `grafana_reader` role | `up` |
 | `worker` | `digitaltwin-worker` | `up` |
 | `grafana` | Grafana 11.6 bound to `127.0.0.1:3000`, datasource and dashboard provisioned | `up` |
+| `bridge` | `digitaltwin-bridge`: the avatar UI and its API on `127.0.0.1:8090` | `up` |
 | `simulator` | `digitaltwin-simulate`: a finite run, then exits | `--profile simulator` |
 | `phyphox-producer` | `digitaltwin-phyphox`: polls the phone until stopped | `--profile phyphox` |
 
@@ -82,14 +84,16 @@ src/digitaltwin/          runtime package
   repositories/           sample and inference persistence
   simulator/              deterministic generator + CLI
   producers/phyphox.py    Phyphox HTTP → MQTT producer
+  bridge/                 avatar bridge: activity estimate, fall alerts, SSE API
   worker.py, windowing.py, detectors.py, ingest.py, publisher.py, topics.py, config.py
+frontend/                 avatar UI (Vite, React, react-three-fiber)
 src/fall_detection/       prototype persistence package (sessions, derived events, ground truth)
 alembic/                  migrations (0001 runtime tables, 0002 prototype tables)
 configs/                  non-secret YAML defaults for the fall_detection prototype
-docker/                   Mosquitto config and ACL, Grafana reader-role SQL
+docker/                   Mosquitto config and ACL, Grafana reader-role SQL, bridge image
 grafana/                  datasource and dashboard provisioning
 scripts/                  gen-mosquitto-auth.sh (broker password file)
-spec/                     phase specifications 00–06
+spec/                     phase specifications 00–07
 tests/                    unit and PostgreSQL-backed tests
 docs/                     guides, research notes, design specs and plans
 ```
@@ -157,9 +161,11 @@ docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
   ORDER BY p.window_end_utc DESC LIMIT 10;"'
 ```
 
+Avatar: open <http://127.0.0.1:8090>. It follows the most recently active device, stands still, walks or runs with it, and falls and stays down on a fall prediction until you press **Acknowledge** ([spec/07](spec/07-digital-twin-avatar.md)).
+
 A default simulator run gives 300 samples and 3 predictions, all with `mode = demo` and `outbox = delivered`.
 
-Grafana: open <http://127.0.0.1:3000>, sign in as `admin` with your `GRAFANA_ADMIN_PASSWORD`, open **Fall Detection Observability**, pick the device in the **device** selector, and set the time range to cover the run. The panels show the accelerometer (m/s²) and gyroscope (rad/s) with red **Fall detected** regions for windows the LSTM predicted as falls (overlapping windows stack darker), the sample count, duration and measured sampling rate of the selected range, prediction scores and a prediction table. The dashboard refreshes every 5 s.
+Grafana: open <http://127.0.0.1:3000>, sign in as `admin` with your `GRAFANA_ADMIN_PASSWORD`, open **Fall Detection Observability**, pick the device in the **device** selector, and set the time range to cover the run. The panels show the accelerometer (m/s²) and gyroscope (rad/s) with red **Fall detected** regions for windows the LSTM predicted as falls (overlapping windows stack darker), color-coded cards for the sample count, duration and measured sampling rate of the selected range, prediction scores and a prediction table. The dashboard refreshes every 5 s.
 
 Grafana applies `GRAFANA_ADMIN_PASSWORD` only when its data volume is first created. If the password in `.env` changed afterwards, or was changed in the UI, sign-in fails. To set it back to the `.env` value without putting it on the command line:
 
@@ -284,7 +290,7 @@ To send live phone data instead, run the Phyphox producer ([docs/phyphox.md](doc
 
 ### 4. See the results
 
-**Grafana:** open <http://127.0.0.1:3000>, then **Fall Detection Observability**. Pick the device in **device** and set the time range to cover the run (**Last 5 minutes** while replaying). The accelerometer and gyroscope panels show a red **Fall detected** region for each window predicted as a fall; overlapping fall windows stack darker. The **Selected range** panel shows the sample count, duration and measured sampling rate. The dashboard refreshes every 5 s. If a new device is missing from the list, reload the page.
+**Grafana:** open <http://127.0.0.1:3000>, then **Fall Detection Observability**. Pick the device in **device** and set the time range to cover the run (**Last 5 minutes** while replaying). The accelerometer and gyroscope panels show a red **Fall detected** region for each window predicted as a fall; overlapping fall windows stack darker. Three cards show the selected range's **Samples** (green from 600, one LSTM window), **Duration** and **Sampling rate** (green from 24 Hz, orange from 15 Hz, red below). The dashboard refreshes every 5 s. If a new device is missing from the list, reload the page.
 
 **MQTT:** watch predictions as they are published:
 
@@ -320,14 +326,14 @@ uv run digitaltwin-worker
 
 ## Live data from an iPhone (Phyphox)
 
-The `phyphox-producer` service polls Phyphox Remote Access on the phone (`/get?accX&accY&accZ&gyroX&gyroY&gyroZ`, target every 20 ms) and publishes each successful poll as a `TelemetrySample` for device `phyphox-iphone-01`. After setting `PHYPHOX_BASE_URL` and `PHYPHOX_MQTT_PASSWORD` in `.env` and regenerating the password file (step 2):
+The `phyphox-producer` service reads every new accelerometer and gyroscope reading from Phyphox Remote Access on the phone (`/get` with per-sensor time thresholds, every 100 ms), aligns them on a fixed 25 Hz grid and publishes each grid point as a `TelemetrySample` for device `phyphox-iphone-01`. After setting `PHYPHOX_BASE_URL` and `PHYPHOX_MQTT_PASSWORD` in `.env` and regenerating the password file (step 2):
 
 ```bash
 docker compose --profile phyphox up -d phyphox-producer
 docker compose logs -f phyphox-producer
 ```
 
-Timestamps are the host's receive time (approximate, not sensor time), and polling is not lossless. **[docs/phyphox.md](docs/phyphox.md)** is the full guide: phone setup, settings, data semantics, checks and troubleshooting. Phyphox Remote Access is unauthenticated HTTP; use a trusted private network only.
+Timestamps are the phone's sensor time anchored to the host clock, and network stalls lose no data: the next poll catches up. **[docs/phyphox.md](docs/phyphox.md)** is the full guide: phone setup, settings, data semantics, checks and troubleshooting. Phyphox Remote Access is unauthenticated HTTP; use a trusted private network only.
 
 ## Run components on the host
 

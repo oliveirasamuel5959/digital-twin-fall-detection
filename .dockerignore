@@ -12,3 +12,5 @@ spec
 docker
 scripts
 tests
+frontend/node_modules
+frontend/dist

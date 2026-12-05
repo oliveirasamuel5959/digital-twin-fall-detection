@@ -52,3 +52,10 @@ def test_existing_worker_and_simulator_permissions_are_unchanged() -> None:
 def test_phyphox_acl_blocks_are_not_duplicated() -> None:
     lines = [line.strip() for line in ACL_PATH.read_text().splitlines()]
     assert lines.count("user phyphox-iphone-01") == 1
+
+
+def test_bridge_only_reads_telemetry_and_inference() -> None:
+    assert acl_for("bridge") == {
+        ("read", "fall/v1/devices/+/telemetry"),
+        ("read", "fall/v1/devices/+/inference"),
+    }

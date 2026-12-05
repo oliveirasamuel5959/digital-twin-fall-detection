@@ -4,11 +4,11 @@
 
 ## Phyphox HTTP source to canonical telemetry
 
-**Source:** iPhone Phyphox Remote Access, `GET {PHYPHOX_BASE_URL}/get?accX&accY&accZ&gyroX&gyroY&gyroZ`, polled on a target 20 ms grid.
+**Source:** iPhone Phyphox Remote Access. Once, `GET {PHYPHOX_BASE_URL}/get?acc_time&gyro_time` (start from now); then every 100 ms, `GET /get` for every accelerometer and gyroscope reading after the newest one already received (`accX=<t>|acc_time&…&gyro_time=<t>`).
 **Sink:** MQTT topic `fall/v1/devices/{device_id}/telemetry` at QoS 1, consumed by the existing worker below.
-**Transformations:** Bounded HTTP fetch; stamp host UTC receive time; require the latest value of all six buffers to be finite numbers and `status.measuring` to be true (otherwise drop the poll, no sequence consumed); map axes unchanged into a `TelemetrySample` with the process boot ID and next sequence; publish, retrying the identical sample on broker failure; advance sequence after acknowledgement; after more than 3 s without a published sample, skip one sequence number so windowing sees a gap. Nothing is stored by the producer. Timestamps are approximate receive times, and polling is not lossless.
-**Shape at each step:** HTTP JSON `{"buffer": {name: {"buffer": [...]}}}` → `AxisReading` + receive time → `TelemetrySample` → MQTT JSON.
-**Source:** `src/digitaltwin/producers/phyphox.py`, `spec/05-phyphox-mqtt-source.md`.
+**Transformations:** Bounded HTTP fetch (a failed poll is repeated from the same thresholds, so nothing is lost); validate status and equal-length sensor buffers; drop non-finite readings; advance per-sensor thresholds; align both sensors on a 25 Hz grid of sensor time by linear interpolation, never across a gap over 3 s; map experiment time to UTC with an anchor taken at a run's first receipt; publish each grid point as a `TelemetrySample` with the process boot ID and next sequence, retrying the identical sample on broker failure; skip one sequence number at a break (sensor gap, pause, session change). Nothing is stored by the producer.
+**Shape at each step:** HTTP JSON `{"buffer": {name: {"buffer": [...]}}, "status": {...}}` → `SensorBatch` (per-sensor `(t, x, y, z)` rows) → 25 Hz `StreamSample` (UTC time, six values, break flag) → `TelemetrySample` → MQTT JSON.
+**Source:** `src/digitaltwin/producers/phyphox.py`, `src/digitaltwin/producers/resample.py`, `spec/05-phyphox-mqtt-source.md`.
 
 ## Inbound telemetry to prediction (existing digitaltwin runtime)
 
@@ -49,3 +49,11 @@
 **Transformations:** Generate window-level labels alongside samples without placing labels in MQTT telemetry payloads.
 **Shape at each step:** `WindowLabel` → evaluation-only metadata; MQTT contains `TelemetrySample` alone.
 **Source:** `src/digitaltwin/simulator/generator.py:1-4`, `src/digitaltwin/simulator/generator.py:51-60`.
+
+## Twin state to the avatar
+
+**Source:** MQTT `fall/v1/devices/+/telemetry` and `fall/v1/devices/+/inference`, read by the bridge's read-only `bridge` identity.
+**Sink:** Browsers on `GET /api/events` (Server-Sent Events); acknowledgements come back on `POST /api/alerts/{id}/ack`.
+**Transformations:** Validate both payload contracts against their topics; follow one device (configured, or the first to send while none is online and no alert is open); presence from receive time (offline after 3 s of silence); activity estimate from the std of acceleration magnitude over 2 s; fall alerts opened and extended by fall predictions, closed only by acknowledgement; broadcast the whole snapshot on every change, latest-wins per viewer. Nothing is persisted.
+**Shape at each step:** MQTT JSON → `TelemetrySample` / `InferenceResult` → `Twin` state → snapshot JSON `{device_id, online, activity, alert}` → SSE `twin` event → avatar pose (frontend reducer).
+**Source:** `src/digitaltwin/bridge/`, `frontend/src/avatar/machine.ts`, `spec/07-digital-twin-avatar.md`.
