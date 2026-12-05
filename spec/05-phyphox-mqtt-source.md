@@ -6,8 +6,8 @@ Purpose: specify live iPhone motion capture with Phyphox Remote Access and a Pyt
 
 ```mermaid
 flowchart LR
-  phone[iPhone: Phyphox Remote Access] -->|HTTP GET /get, polled| producer[Python Phyphox producer]
-  producer -->|one canonical sample per successful poll, QoS 1| telemetry[fall/v1/devices/{device_id}/telemetry]
+  phone[iPhone: Phyphox Remote Access] -->|HTTP GET /get, new readings since last poll| producer[Python Phyphox producer]
+  producer -->|25 Hz canonical samples, QoS 1| telemetry[fall/v1/devices/{device_id}/telemetry]
   telemetry --> worker[Existing worker, unchanged]
 ```
 
@@ -15,32 +15,37 @@ The producer (`digitaltwin-phyphox`, `src/digitaltwin/producers/phyphox.py`) is 
 
 ## Source contract
 
-- Phyphox Remote Access must be enabled on a running experiment that records acceleration including gravity and the gyroscope. The producer requests `GET {base_url}/get?accX&accY&accZ&gyroX&gyroY&gyroZ`, where `base_url` is the address Phyphox shows under Remote Access.
-- The response is a JSON object; for each of the six names the producer reads `response["buffer"][name]["buffer"][-1]`, the latest value.
-- All six buffers must be present and non-empty, and each latest value must be a finite JSON number (not boolean, string, `null`, NaN or ±Infinity). Otherwise the whole poll is rejected. There is no zero or default fallback.
-- The response's `status.measuring` must be `true`; a missing status, or any other value, rejects the poll. When the measurement is paused (for example after a screen lock), Phyphox keeps answering `/get` with the last recorded values, and publishing them would feed frozen data to the detector. A pause longer than 3 s is therefore an outage (see Rate and timing).
-- HTTP errors, timeouts, connection failures, bodies over 1 MiB and invalid JSON also reject the poll.
+- Phyphox Remote Access must be enabled on a running experiment that records acceleration including gravity and the gyroscope, with buffers `accX`, `accY`, `accZ` and `gyroX`, `gyroY`, `gyroZ` plus one time buffer per sensor (`acc_time`, `gyro_time` by default; `PHYPHOX_ACC_TIME_BUFFER`, `PHYPHOX_GYRO_TIME_BUFFER`). The project's `digitaltwin` experiment provides exactly these, samples both sensors at 50 Hz and keeps unlimited buffers.
+- **Start from now.** The first request is `GET {base_url}/get?acc_time&gyro_time`, which returns only the newest timestamp of each sensor and the experiment `session`. History recorded before the producer started is not published.
+- **Incremental reads.** Every later request asks for all readings after the newest time already received, per sensor: `accX=<t>|acc_time&accY=<t>|acc_time&accZ=<t>|acc_time&acc_time=<t>` and the same for the gyroscope (`|` sent as `%7C`; `full` while a sensor has never reported). Phyphox returns the values whose time is greater than `<t>`, so nothing is read twice, and a failed or slow request loses nothing: the next one asks again from the same point.
+- The response must be a JSON object with a `status` object and, for each sensor, its time buffer and three axis buffers of equal length. Otherwise the whole poll is rejected and nothing advances. Readings whose time or any axis is not a finite number (Phyphox sends NaN and infinity as `null`) are dropped and counted; nothing is zero-filled.
+- **Pause.** A response with `status.measuring` not `true` is a pause. Readings it carries are still used; the run then breaks, and the next data after the pause starts a new run with a new time anchor (Phyphox experiment time skips pauses).
+- **Session change.** A different `status.session` means the experiment was switched or restarted: the producer starts from now again and breaks the run.
+- HTTP errors, timeouts, connection failures and invalid JSON fail the poll. Requests are sent one at a time, every `PHYPHOX_POLL_INTERVAL_S` (default 0.1 s), with a `PHYPHOX_HTTP_TIMEOUT_S` timeout (default 2 s). A body over 8 MiB (a backlog of roughly 15 minutes) is dropped and the producer starts from now.
 - The base URL must be `http` or `https` with a host and must not contain credentials, a query or a fragment.
+
+## Fixed-rate output
+
+The two sensors sample on their own clocks. The producer aligns them on one grid of `PHYPHOX_OUTPUT_RATE_HZ` (default **25 Hz**, every 40 ms of sensor time), starting where both sensors have data, and linearly interpolates each axis between the two nearest readings of its sensor. This is point sampling like the ~26 Hz recordings the LSTM detector was validated on (ADR 0001); there is no anti-alias filter. A grid point is published once both sensors have readings at or after it.
 
 ## Canonical mapping
 
-For each successful poll the producer emits one `TelemetrySample`:
+For each grid point the producer emits one `TelemetrySample`:
 
 - `device_id`: configured stable identity (default `phyphox-iphone-01`) meeting the existing device-ID rules. Never a person's name, Apple ID, phone name or IP address.
 - `boot_id`: one random UUID per producer process. A restart starts a new boot.
-- `seq`: starts at 0 and advances by one after each broker-acknowledged publish. A rejected poll consumes no sequence number, with one exception: after an **outage** (see Rate and timing) the next sample skips one sequence number, so its `seq` is two above the previous sample's.
-- `ts_utc`: host UTC time taken immediately after the HTTP response is received, before parsing. **It is an approximate receive timestamp** including network and scheduling latency, not the sensor's event time.
-- `accel` / `gyro`: the six latest values passed through unchanged. Gravity is not subtracted and axes are not rotated. Phyphox documents acceleration in m/s² and gyroscope in rad/s; this remains to be confirmed on the target iPhone.
+- `seq`: starts at 0 and advances by one after each broker-acknowledged publish. After a **break** (see Outages) the next sample skips one sequence number.
+- `ts_utc`: the grid point's **sensor time mapped to UTC**. When the first readings of a run arrive, the newest one is anchored to the host's receive time; every other sample is placed by its distance in sensor time from that anchor. Spacing is therefore exact (40 ms); the absolute time carries the anchor's network latency (tens of ms).
+- `accel` / `gyro`: interpolated values, otherwise unchanged. Gravity is not subtracted and axes are not rotated. Units are m/s² and rad/s.
 
-Repeated identical readings are published as separate samples with distinct `seq`; there is no value-based deduplication.
+## Outages
 
-## Rate and timing
+A **break** skips one sequence number, so the worker's gap rule ends the gap-free run and no inference window joins motion from both sides. Breaks happen when:
 
-- The poll period is configurable (`PHYPHOX_POLL_INTERVAL_S`, default 0.02 s). It is a **target**, not a guarantee of 50 Hz.
-- The loop polls on a fixed deadline grid. When a poll or publish overruns, missed deadlines are skipped and counted, never replayed as a catch-up burst.
-- Polling sees only the latest value at each request, so it is not lossless: samples the phone takes between polls are not captured, and no gap-free or sensor-rate claim is made.
-- The producer logs the achieved success rate, failed polls and overruns every 10 s, from monotonic time.
-- **Outage.** When more than 3 s of receive time separates two consecutive published samples, the producer skips one sequence number before the second one and logs the outage. The worker's existing gap rule then ends the gap-free run, so no inference window joins motion from before and after the outage. Shorter stalls do not break the run: the recordings the LSTM detector was validated on contain stalls of about 1–1.5 s.
+- either sensor's readings are more than 3 s apart in sensor time (the sensor stalled or the phone lost data); nothing is interpolated across such a gap;
+- the measurement is paused, or the experiment session changes.
+
+Network stalls are **not** breaks: the backlog is read on the next successful poll and published in order. The producer logs the first failure of a stall with its reason (for example `Connection refused`, `timed out`), the recovery with its duration, and every 10 s the published sample rate and failed polls.
 
 ## Publishing, retry and security
 
@@ -54,12 +59,11 @@ Repeated identical readings are published as separate samples with distinct `seq
 
 ### Automated/software checks
 
-- Parser accepts the six-buffer response shape and rejects missing, empty, non-numeric, boolean, NaN/Infinity and malformed-JSON responses.
-- Parser rejects responses whose `status.measuring` is not `true` (status missing, not an object, `measuring` missing, `false` or non-boolean), and a poll loop fed such a body publishes nothing and consumes no sequence number.
-- Mapping produces samples that pass `validate_telemetry_message`, with receive-time `ts_utc`, unchanged axes and the configured device identity.
-- Scheduler tests (injected clock) show 20 ms grid polling, skipped missed deadlines, overrun counts and a monotonic-time rate.
-- Producer tests show sequence advancing only on acknowledged publish, failed polls consuming no sequence, identical-sample retry, a new boot ID per run, QoS 1 non-retained publishing and no subscription.
-- Producer tests show that a gap of more than 3 s between published samples skips exactly one sequence number, that a gap of 3 s or less skips none, and that a publish retry never skips one.
+- URL tests show the start-from-now request and per-sensor incremental thresholds with full float precision.
+- Parser tests accept the two-sensor response, drop non-finite readings while still advancing time, and reject malformed responses.
+- Resampler tests show a fixed 25 Hz grid from 50/100 Hz sensors sampled at different instants, linear interpolation, identical output however batches are split, a break on a sensor gap over 3 s and no interpolation across it.
+- Stream tests (fake phone) show: history before start is skipped; a failed poll loses nothing; pauses and session changes break the run and re-anchor time; an oversized backlog restarts from now.
+- Producer tests show sequence advancing only on acknowledged publish, identical-sample retry, one skipped sequence number per break, a new boot ID per run, QoS 1 non-retained publishing and no subscription.
 - ACL tests show the producer can only write its own telemetry topic; worker and demo permissions are unchanged.
 - Export tests show a stored boot written in the collector CSV format reads back through `digitaltwin-replay` with the same values and spacing.
 - The worker, canonical schema, ingest path, windowing and simulator remain unchanged.
@@ -68,7 +72,7 @@ Repeated identical readings are published as separate samples with distinct `seq
 
 - Record iOS and Phyphox versions and the experiment used; confirm its buffer names match the six requested.
 - Confirm the computer can reach the phone's Remote Access address, including from the Compose container.
-- Measure the achieved poll rate and failure/overrun counts over a representative run.
+- Confirm the published rate is 25 Hz with no breaks over a representative run, and record failed polls.
 - At rest, confirm acceleration magnitude is about 9.81 m/s² and identify the axis carrying gravity for the chosen orientation; confirm gyroscope rad/s semantics.
 - Confirm rows persist with one `boot_id` and increasing `seq`, and the dashboard shows the device.
 - Test foreground/screen-lock behaviour and a producer restart (new boot, no window across it).

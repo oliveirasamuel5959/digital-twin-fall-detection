@@ -49,3 +49,14 @@
 - Otherwise: offline when the bridge connection is lost, no device is followed or the device is offline; else still/walking/running from the activity estimate (`unknown` shows as still).
 **Source:** `frontend/src/avatar/machine.ts`, `spec/07-digital-twin-avatar.md`.
 
+## Phyphox stream (producer)
+
+**States:** starting, streaming, paused
+**Initial:** starting.
+**Transitions:**
+- starting → streaming once the newest timestamp of each sensor and the experiment session are read; history before that is never published.
+- streaming → paused when a response has `status.measuring` not true; the run breaks and the time anchor is dropped.
+- paused → streaming when readings arrive again; the first sample skips one `seq` and time is re-anchored.
+- streaming/paused → starting on a session change or a backlog over 8 MiB; the next run breaks.
+- A sensor gap over 3 s breaks the run without leaving streaming. Failed polls change no state.
+**Source:** `src/digitaltwin/producers/phyphox.py`, `src/digitaltwin/producers/resample.py`, `spec/05-phyphox-mqtt-source.md`.

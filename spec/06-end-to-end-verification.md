@@ -9,7 +9,7 @@ Purpose: define the verification matrix and delivery order for the MVP, includin
 3. **Durable ingest** — async SQLAlchemy models/repositories, Alembic migration, validated idempotent sample persistence, duplicate/gap/reboot tests.
 4. **Windowing and inference** — per-device contiguous non-overlapping windows, restart recovery, demo detector, real-model adapter/manifest validation, prediction + transactional outbox, retry publisher.
 5. **Grafana** — provision PostgreSQL datasource/dashboard and verify readings/predictions after a simulator run.
-6. **Phyphox iOS HTTP producer** — poll Phyphox Remote Access `/get` for six motion buffers and publish one canonical telemetry message per successful poll, timestamped at host receive time. Keep the existing worker and telemetry contract unchanged. Implemented in software; live iPhone verification pending. ESP32/MPU6050 firmware is deferred.
+6. **Phyphox iOS HTTP producer** — read every new accelerometer and gyroscope reading from Phyphox Remote Access `/get` and publish them as canonical telemetry on a fixed 25 Hz grid, timestamped with sensor time. Keep the existing worker and telemetry contract unchanged. Implemented in software; live iPhone verification pending. ESP32/MPU6050 firmware is deferred.
 7. **Integrated acceptance** — repeat the documented clean-start software workflow, exercise the Phyphox producer when an iPhone is available, and test failure/recovery cases.
 
 Each implementation phase should leave prior acceptance checks passing. Model accuracy evaluation is explicitly blocked until the pretrained artifact, preprocessing/scaler, and labeled evaluation data are provided. The Phyphox bench checks are pending until an iPhone running the selected experiment is available; the producer's automated tests use synthetic `/get` responses and fake clock/MQTT seams, which verify the software behaviour but not device behaviour.
@@ -28,7 +28,7 @@ Each implementation phase should leave prior acceptance checks passing. Model ac
 | Outbox | Prediction and outbox commit atomically; simulated publish failure leaves a retryable row; successful QoS 1 acknowledgement marks it delivered. |
 | Grafana | Provisioning is automatic; device/time filters work; six channels use declared units; score/label and demo/real identity are visible. |
 | Phyphox `/get` parser | All six buffers present, non-empty, finite and numeric; any missing/invalid value or HTTP/JSON failure rejects the poll with no zero fallback and no sequence consumed. |
-| Phyphox producer | One canonical sample per successful poll at QoS 1 with approximate receive-time `ts_utc`; 20 ms target grid with skipped (not replayed) overruns and logged achieved rate; identical-sample publish retry; producer ACL is write-only on its own telemetry topic; worker stays unchanged. |
+| Phyphox producer | Incremental reads lose nothing across network stalls; fixed 25 Hz output at QoS 1 with sensor-time `ts_utc`; breaks (one skipped `seq`) only on sensor gaps over 3 s, pauses and session changes; identical-sample publish retry; producer ACL is write-only on its own telemetry topic; worker stays unchanged. |
 | iPhone bench (pending) | Buffer names, reachability, units/axes, gravity baseline, achieved poll rate and foreground/interruption behaviour are measured on the target iPhone. |
 
 ## End-to-end acceptance scenario
@@ -53,7 +53,7 @@ Each implementation phase should leave prior acceptance checks passing. Model ac
 5. Restart the producer; confirm a new `boot_id` and that no inference window crosses the restart.
 6. Confirm the Grafana device selector shows the phone-sourced readings and predictions, distinguished by device identity from simulator data.
 7. Verify the producer identity can write only its own telemetry topic; unauthorized operations fail and are observable in broker logs.
-8. Record the achieved poll rate, failure/overrun counts, at-rest gravity baseline, axis mapping and foreground/background behaviour. `ts_utc` is host receive time, so no sensor-time accuracy is claimed. Keep the iPhone bench acceptance pending until these are recorded.
+8. Record the published rate and breaks, failed polls, at-rest gravity baseline, axis mapping and foreground/background behaviour. `ts_utc` is sensor time anchored to the host clock, so absolute time carries the anchor's network latency. Keep the iPhone bench acceptance pending until these are recorded.
 
 ## Documentation handoff
 

@@ -4,7 +4,7 @@ Purpose: index the agreed product scope and the small, independently verifiable 
 
 ## Scope
 
-Specify an MVP that carries iPhone motion telemetry from Phyphox (or simulated telemetry) through MQTT to Python processing, persists samples and predictions in PostgreSQL, and visualizes them in Grafana. The Phyphox path uses a Python producer that polls Phyphox Remote Access over HTTP and publishes the existing canonical telemetry contract, timestamped at host receive time. Python 3.13, `uv`, `src/digitaltwin`, Pydantic, async SQLAlchemy, and Docker Compose are required.
+Specify an MVP that carries iPhone motion telemetry from Phyphox (or simulated telemetry) through MQTT to Python processing, persists samples and predictions in PostgreSQL, and visualizes them in Grafana. The Phyphox path uses a Python producer that polls Phyphox Remote Access over HTTP and publishes the existing canonical telemetry contract: every new sensor reading is fetched, aligned to a fixed 25 Hz grid and timestamped with sensor time. Python 3.13, `uv`, `src/digitaltwin`, Pydantic, async SQLAlchemy, and Docker Compose are required.
 
 The first runtime excludes FIWARE/Orion/Cygnus. The repository currently has no model artifact, scaler, or labeled dataset. Demo mode therefore uses a clearly identified deterministic test detector; real-model mode requires the actual artifact and a versioned contract manifest and must fail clearly when either is absent.
 

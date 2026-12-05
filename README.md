@@ -326,14 +326,14 @@ uv run digitaltwin-worker
 
 ## Live data from an iPhone (Phyphox)
 
-The `phyphox-producer` service polls Phyphox Remote Access on the phone (`/get?accX&accY&accZ&gyroX&gyroY&gyroZ`, target every 20 ms) and publishes each successful poll as a `TelemetrySample` for device `phyphox-iphone-01`. After setting `PHYPHOX_BASE_URL` and `PHYPHOX_MQTT_PASSWORD` in `.env` and regenerating the password file (step 2):
+The `phyphox-producer` service reads every new accelerometer and gyroscope reading from Phyphox Remote Access on the phone (`/get` with per-sensor time thresholds, every 100 ms), aligns them on a fixed 25 Hz grid and publishes each grid point as a `TelemetrySample` for device `phyphox-iphone-01`. After setting `PHYPHOX_BASE_URL` and `PHYPHOX_MQTT_PASSWORD` in `.env` and regenerating the password file (step 2):
 
 ```bash
 docker compose --profile phyphox up -d phyphox-producer
 docker compose logs -f phyphox-producer
 ```
 
-Timestamps are the host's receive time (approximate, not sensor time), and polling is not lossless. **[docs/phyphox.md](docs/phyphox.md)** is the full guide: phone setup, settings, data semantics, checks and troubleshooting. Phyphox Remote Access is unauthenticated HTTP; use a trusted private network only.
+Timestamps are the phone's sensor time anchored to the host clock, and network stalls lose no data: the next poll catches up. **[docs/phyphox.md](docs/phyphox.md)** is the full guide: phone setup, settings, data semantics, checks and troubleshooting. Phyphox Remote Access is unauthenticated HTTP; use a trusted private network only.
 
 ## Run components on the host
 
