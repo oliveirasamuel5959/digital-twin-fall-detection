@@ -7,7 +7,7 @@ Spec: spec/05 *Bench protocol* and *Done when*. Status: **not verified** — tri
 - Phyphox version / experiment name:
 - Buffer names confirmed (accX..gyroZ): yes (`curl` check, all six present)
 - At rest: gravity on **Y** (accY ≈ 9.67 m/s²), the axis the collector subtracted 9.81 from
-- Wear position: waist — orientation:
+- Wear position: waist — orientation: upside down, screen facing out (gravity on −Y at rest)
 - Network: home Wi-Fi for all runs so far; next run: the phone's personal hotspot
 - Worker: real mode, `lstm-base-w600-e19` (window 600, stride 100)
 - Producer: host (`uv run digitaltwin-phyphox`), 20 ms target

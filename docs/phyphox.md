@@ -1,6 +1,6 @@
 # Phyphox iPhone Source
 
-Purpose: stream live iPhone motion data into the pipeline by polling Phyphox Remote Access with the `digitaltwin-phyphox` producer. For the overall stack and the simulator path, see the [README](../README.md); the specification is [spec/05](../spec/05-phyphox-mqtt-source.md).
+Purpose: stream live iPhone motion data into the pipeline by polling Phyphox Remote Access with the `digitaltwin-phyphox` producer. For the overall stack see the [README](../README.md) and the [guides](guides/README.md); the short path with the wear position is [guide 4](guides/04-phyphox-live.md); the specification is [spec/05](../spec/05-phyphox-mqtt-source.md).
 
 ```mermaid
 flowchart LR
@@ -56,7 +56,7 @@ The broker ACL lets `phyphox-iphone-01` **only publish** to `fall/v1/devices/phy
 
 ## 3. Generate broker credentials and start the stack
 
-Regenerate the broker password file so it includes the producer account, then start (or restart) the stack, as described in the README's [Run the full pipeline](../README.md#run-the-full-pipeline) steps 2–3. `scripts/gen-mosquitto-auth.sh` **overwrites** `docker/mosquitto/passwd`; restart Mosquitto afterwards if it was already running.
+Regenerate the broker password file so it includes the producer account, then start (or restart) the stack, as described in [Setup and containers](guides/01-setup-and-containers.md) steps 2–3. `scripts/gen-mosquitto-auth.sh` **overwrites** `docker/mosquitto/passwd`; restart Mosquitto afterwards if it was already running.
 
 ## 4. Run the producer
 
@@ -104,11 +104,11 @@ docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
         ORDER BY event_time DESC LIMIT 200) recent;"'
 ```
 
-Grafana runs at <http://127.0.0.1:3000>. Open **Fall Detection Observability**, choose `phyphox-iphone-01` in the **device** selector, and narrow the time range to the last 5–15 minutes. Predictions come from whichever detector the worker runs — the demo detector by default, the LSTM in real mode (README, *Real mode*). Either way they are model outputs, not confirmed falls.
+Grafana runs at <http://127.0.0.1:3000>. Open **Fall Detection Observability**, choose `phyphox-iphone-01` in the **device** selector, and narrow the time range to the last 5–15 minutes. Predictions come from whichever detector the worker runs — the demo detector by default, the LSTM in [real mode](guides/03-real-mode-lstm.md). Either way they are model outputs, not confirmed falls.
 
 ## Live LSTM inference
 
-Switch the worker to real mode (README, *Real mode: the LSTM detector*), wait for `subscribed to ...` in its logs, then start the producer. Wear the phone **at the waist**, as in the recordings the model was validated on.
+Switch the worker to [real mode](guides/03-real-mode-lstm.md), wait for `subscribed to ...` in its logs, then start the producer. Wear the phone **at the waist, upside down, screen facing out**, as in the recordings the model was validated on ([figure](media/phone-axes-waist.svg)).
 
 - At 25 Hz the first prediction appears 24 s after the producer starts, then one every 4 s. A fall shows up in the first window that ends after it, so up to about 4 s later, and stays visible in windows for 24 s.
 - After a break (pause, session change, sensor gap over 3 s) the worker starts fresh windows; the first prediction then again needs 24 s.
