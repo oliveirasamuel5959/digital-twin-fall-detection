@@ -38,7 +38,8 @@ VALID_GET = {
         "gyroX": {"buffer": [0.1]},
         "gyroY": {"buffer": [-0.2]},
         "gyroZ": {"buffer": [0.3]},
-    }
+    },
+    "status": {"measuring": True},
 }
 
 
@@ -51,7 +52,8 @@ def test_parser_uses_latest_value_from_each_required_buffer():
                 (1.25, -2.5, 9.75, 0.1, -0.2, 0.3),
                 strict=True,
             )
-        }
+        },
+        "status": {"measuring": True},
     }
 
     reading = parse_get_response(payload)
@@ -81,6 +83,31 @@ def test_parser_uses_latest_value_from_each_required_buffer():
 def test_parser_rejects_malformed_or_invalid_channels(bad_payload):
     with pytest.raises(ValueError):
         parse_get_response(bad_payload)
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        pytest.param(None, id="status-missing"),
+        pytest.param({"status": None}, id="status-none"),
+        pytest.param({"status": {}}, id="measuring-missing"),
+        pytest.param({"status": {"measuring": False}}, id="measuring-false"),
+        pytest.param({"status": {"measuring": 1}}, id="measuring-int"),
+        pytest.param({"status": {"measuring": "true"}}, id="measuring-string"),
+    ],
+)
+def test_parser_rejects_responses_while_not_measuring(status):
+    payload = {"buffer": VALID_GET["buffer"], **(status or {})}
+
+    with pytest.raises(ValueError, match="not measuring|status"):
+        parse_get_response(payload)
+
+
+def test_parser_reports_paused_measurement_as_not_measuring():
+    payload = {**VALID_GET, "status": {"measuring": False}}
+
+    with pytest.raises(ValueError, match="not measuring"):
+        parse_get_response(payload)
 
 
 def test_mapping_builds_canonical_sample_at_receive_time():
@@ -417,6 +444,29 @@ async def test_failed_poll_does_not_consume_sequence():
     publish = _RecordingPublish()
     producer = TelemetryProducer(device_id="phyphox-iphone-01", publish=publish, sleep=_no_sleep)
     bodies = iter([b"bad", json.dumps(VALID_GET).encode()])
+
+    async def fetch() -> bytes:
+        return next(bodies)
+
+    clock = _FakeClock()
+    await run_poll_loop(
+        period_s=0.02,
+        fetch=fetch,
+        on_reading=producer.handle,
+        monotonic=clock.monotonic,
+        sleep=clock.sleep,
+        now=lambda: RECEIVED_AT,
+        max_polls=2,
+    )
+
+    assert [json.loads(payload)["seq"] for _, payload in publish.attempts] == [0]
+
+
+async def test_paused_measurement_poll_publishes_nothing():
+    publish = _RecordingPublish()
+    producer = TelemetryProducer(device_id="phyphox-iphone-01", publish=publish, sleep=_no_sleep)
+    paused = {**VALID_GET, "status": {"measuring": False}}
+    bodies = iter([json.dumps(paused).encode(), json.dumps(VALID_GET).encode()])
 
     async def fetch() -> bytes:
         return next(bodies)

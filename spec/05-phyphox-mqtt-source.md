@@ -18,6 +18,7 @@ The producer (`digitaltwin-phyphox`, `src/digitaltwin/producers/phyphox.py`) is 
 - Phyphox Remote Access must be enabled on a running experiment that records acceleration including gravity and the gyroscope. The producer requests `GET {base_url}/get?accX&accY&accZ&gyroX&gyroY&gyroZ`, where `base_url` is the address Phyphox shows under Remote Access.
 - The response is a JSON object; for each of the six names the producer reads `response["buffer"][name]["buffer"][-1]`, the latest value.
 - All six buffers must be present and non-empty, and each latest value must be a finite JSON number (not boolean, string, `null`, NaN or ±Infinity). Otherwise the whole poll is rejected. There is no zero or default fallback.
+- The response's `status.measuring` must be `true`; a missing status, or any other value, rejects the poll. When the measurement is paused (for example after a screen lock), Phyphox keeps answering `/get` with the last recorded values, and publishing them would feed frozen data to the detector. A pause longer than 3 s is therefore an outage (see Rate and timing).
 - HTTP errors, timeouts, connection failures, bodies over 1 MiB and invalid JSON also reject the poll.
 - The base URL must be `http` or `https` with a host and must not contain credentials, a query or a fragment.
 
@@ -54,6 +55,7 @@ Repeated identical readings are published as separate samples with distinct `seq
 ### Automated/software checks
 
 - Parser accepts the six-buffer response shape and rejects missing, empty, non-numeric, boolean, NaN/Infinity and malformed-JSON responses.
+- Parser rejects responses whose `status.measuring` is not `true` (status missing, not an object, `measuring` missing, `false` or non-boolean), and a poll loop fed such a body publishes nothing and consumes no sequence number.
 - Mapping produces samples that pass `validate_telemetry_message`, with receive-time `ts_utc`, unchanged axes and the configured device identity.
 - Scheduler tests (injected clock) show 20 ms grid polling, skipped missed deadlines, overrun counts and a monotonic-time rate.
 - Producer tests show sequence advancing only on acknowledged publish, failed polls consuming no sequence, identical-sample retry, a new boot ID per run, QoS 1 non-retained publishing and no subscription.

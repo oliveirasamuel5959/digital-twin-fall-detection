@@ -19,7 +19,7 @@ The producer stores nothing itself: it turns each successful poll into one canon
 
 1. Open a Phyphox experiment that records **acceleration including gravity** (not linear acceleration) and the gyroscope, and whose data buffers are named exactly `accX`, `accY`, `accZ`, `gyroX`, `gyroY`, `gyroZ`. Buffer names differ between experiments; step 4 shows how to check them.
 2. In the experiment menu, enable **Allow remote access**. Phyphox shows a URL such as `http://192.168.0.11:8080` (on iOS the default port is 80 unless changed in Phyphox settings).
-3. Start the measurement (▶). `/get` only returns data while the experiment is running.
+3. Start the measurement (▶). When the measurement is paused, `/get` keeps answering with the last recorded values; the producer rejects those polls (`status.measuring` is not true).
 4. From this computer, confirm the phone is reachable and list the buffers the experiment returns (names only, no values):
 
    ```bash
@@ -29,7 +29,7 @@ The producer stores nothing itself: it turns each successful poll into one canon
 
    All six names must appear.
 
-Keep Phyphox in the foreground with the screen on; background operation is untested.
+Locking the screen stops data, because Phyphox pauses the measurement; after unlocking, press ▶ again. Data was verified on a real iPhone on 2026-12-05.
 
 ## 2. Configure local settings
 
@@ -75,7 +75,7 @@ Startup logs the device, boot ID and poll target. Every 10 s it logs the **achie
 
 ## What the data means
 
-- **Strict validation.** Each poll requires all six buffers present, non-empty, numeric and finite; the latest value of each is used. Any missing, empty, `null`, string, boolean, NaN or infinite value — or any HTTP error, timeout or invalid JSON — rejects the whole poll. Nothing is replaced with zero, and a rejected poll publishes nothing and consumes no sequence number.
+- **Strict validation.** Each poll requires all six buffers present, non-empty, numeric and finite; the latest value of each is used. Any missing, empty, `null`, string, boolean, NaN or infinite value — or any HTTP error, timeout or invalid JSON — rejects the whole poll, as does a response whose `status.measuring` is not true. Nothing is replaced with zero, and a rejected poll publishes nothing and consumes no sequence number.
 - **Acceleration is forwarded unchanged,** including gravity. Nothing is subtracted from any axis. Units are whatever the Phyphox channel provides — documented as m/s² for acceleration and rad/s for gyroscope.
 - **Timestamps are approximate.** `ts_utc` is this computer's UTC time when the HTTP response arrived. It includes network and scheduling latency; it is **not** the sensor's event time.
 - **20 ms is a target, not a guarantee.** The loop polls on a fixed 20 ms grid; when a poll or publish runs late, missed slots are skipped (counted as overruns), never replayed in a burst. Polling is not lossless: samples the phone took between polls are not seen. No 50 Hz, gap-free or sensor-rate claim is made — read the achieved rate in the logs.

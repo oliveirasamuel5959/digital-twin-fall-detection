@@ -115,6 +115,11 @@ def parse_get_response(payload: bytes | str | Mapping[str, object]) -> AxisReadi
 
     if not isinstance(data, Mapping):
         raise ValueError("Phyphox response must be a JSON object")
+    status = data.get("status")
+    if not isinstance(status, Mapping):
+        raise ValueError("Phyphox response is missing its status object")
+    if status.get("measuring") is not True:
+        raise ValueError("Phyphox is not measuring")
     buffers = data.get("buffer")
     if not isinstance(buffers, Mapping):
         raise ValueError("Phyphox response is missing its buffer object")

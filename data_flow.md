@@ -6,7 +6,7 @@
 
 **Source:** iPhone Phyphox Remote Access, `GET {PHYPHOX_BASE_URL}/get?accX&accY&accZ&gyroX&gyroY&gyroZ`, polled on a target 20 ms grid.
 **Sink:** MQTT topic `fall/v1/devices/{device_id}/telemetry` at QoS 1, consumed by the existing worker below.
-**Transformations:** Bounded HTTP fetch; stamp host UTC receive time; require the latest value of all six buffers to be finite numbers (otherwise drop the poll, no sequence consumed); map axes unchanged into a `TelemetrySample` with the process boot ID and next sequence; publish, retrying the identical sample on broker failure; advance sequence after acknowledgement; after more than 3 s without a published sample, skip one sequence number so windowing sees a gap. Nothing is stored by the producer. Timestamps are approximate receive times, and polling is not lossless.
+**Transformations:** Bounded HTTP fetch; stamp host UTC receive time; require the latest value of all six buffers to be finite numbers and `status.measuring` to be true (otherwise drop the poll, no sequence consumed); map axes unchanged into a `TelemetrySample` with the process boot ID and next sequence; publish, retrying the identical sample on broker failure; advance sequence after acknowledgement; after more than 3 s without a published sample, skip one sequence number so windowing sees a gap. Nothing is stored by the producer. Timestamps are approximate receive times, and polling is not lossless.
 **Shape at each step:** HTTP JSON `{"buffer": {name: {"buffer": [...]}}}` → `AxisReading` + receive time → `TelemetrySample` → MQTT JSON.
 **Source:** `src/digitaltwin/producers/phyphox.py`, `spec/05-phyphox-mqtt-source.md`.
 
