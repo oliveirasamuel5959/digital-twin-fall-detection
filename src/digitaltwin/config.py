@@ -5,6 +5,7 @@ Environment variables are prefixed with ``DIGITALTWIN_`` (e.g. ``DIGITALTWIN_MQT
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Literal
 
 from pydantic import field_validator
@@ -25,18 +26,22 @@ class Settings(BaseSettings):
     # PostgreSQL (async driver)
     database_url: str = "postgresql+asyncpg://digitaltwin:digitaltwin@localhost:5432/digitaltwin"
 
-    # Model / windowing. Demo mode uses these; real mode reads the model manifest.
+    # Model / windowing. Demo mode windows by window_size (stride = window_size);
+    # real mode runs the Keras LSTM at model_path with the lstm_* window spec.
     model_mode: DetectorMode = "demo"
     window_size: int = 100
     sample_rate_hz: float = 50.0
+    model_path: Path | None = None
+    lstm_window_size: int = 600
+    lstm_stride: int = 100
 
     log_level: str = "INFO"
 
-    @field_validator("window_size")
+    @field_validator("window_size", "lstm_window_size", "lstm_stride")
     @classmethod
     def _check_window_size(cls, v: int) -> int:
         if v <= 0:
-            raise ValueError("window_size must be positive")
+            raise ValueError("window sizes and stride must be positive")
         return v
 
     @field_validator("sample_rate_hz")

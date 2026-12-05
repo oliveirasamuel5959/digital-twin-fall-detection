@@ -27,7 +27,7 @@ Demonstrate a complete telemetry-to-prediction path for fall detection: an ESP32
 - **Boot**: one device runtime session, identified by a boot ID. Sequence values are monotonic within a boot; a reboot starts a new boot ID.
 - **Telemetry sample**: one timestamped six-axis observation: acceleration xyz and angular velocity xyz.
 - **Sample sequence**: monotonically increasing per device boot; used to detect duplicates and gaps.
-- **Inference window**: a fixed-size, non-overlapping ordered set of samples for one device and boot, conforming to the model manifest.
+- **Inference window**: a fixed-size ordered set of gap-free samples for one device and boot; consecutive windows start one detector-defined stride apart and overlap when the stride is smaller than the size (see docs/adr/0001).
 - **Prediction**: binary fall/no-fall model output for one inference window, with score/label interpretation controlled by the manifest. It is not confirmed ground truth.
 - **Ground-truth label**: simulator/replay evaluation metadata, never included as a production telemetry claim or substituted for inference output.
 - **Demo detector**: deterministic test double for exercising the data path; its outputs must be visibly identified as demo-only, not presented as LSTM results.

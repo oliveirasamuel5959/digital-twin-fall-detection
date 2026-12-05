@@ -31,20 +31,24 @@ class InferenceRepository:
             return tuple(result.all())
 
     async def load_stream_tail(
-        self, device_id: str, boot_id: UUID, seq: int, model_version: str
+        self, device_id: str, boot_id: UUID, seq: int, model_version: str, stride: int
     ) -> tuple[TelemetrySampleRecord, ...]:
-        """Load one stream from just after the last window predicted before ``seq``.
+        """Load one stream from where the window after the last one predicted before ``seq`` starts.
 
-        Only these samples can form a window that the new sample changes.
+        That is ``stride`` samples after the start of the last window ending before ``seq``
+        (just after its end when windows do not overlap). Only these samples can form a window
+        that the new sample changes.
         """
-        last_end = (
-            select(func.max(PredictionRecord.window_end_seq))
+        last_start = (
+            select(PredictionRecord.window_start_seq)
             .where(
                 PredictionRecord.device_id == device_id,
                 PredictionRecord.boot_id == boot_id,
                 PredictionRecord.model_version == model_version,
                 PredictionRecord.window_end_seq < seq,
             )
+            .order_by(PredictionRecord.window_end_seq.desc())
+            .limit(1)
             .scalar_subquery()
         )
         async with self._session_factory() as session:
@@ -53,7 +57,7 @@ class InferenceRepository:
                 .where(
                     TelemetrySampleRecord.device_id == device_id,
                     TelemetrySampleRecord.boot_id == boot_id,
-                    TelemetrySampleRecord.seq > func.coalesce(last_end, -1),
+                    TelemetrySampleRecord.seq >= func.coalesce(last_start + stride, 0),
                 )
                 .order_by(TelemetrySampleRecord.seq)
             )

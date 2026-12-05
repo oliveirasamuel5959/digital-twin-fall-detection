@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from math import sqrt
 from typing import Literal, Protocol
 
-from digitaltwin.config import DetectorMode
+from digitaltwin.config import DetectorMode, Settings
 from digitaltwin.windowing import InferenceWindow
 
 
@@ -22,11 +22,21 @@ class Detector(Protocol):
     @property
     def model_version(self) -> str: ...
 
+    @property
+    def window_size(self) -> int: ...
+
+    @property
+    def stride(self) -> int: ...
+
     def predict(self, window: InferenceWindow) -> DetectorOutput: ...
 
 
 class _DemoDetector:
     model_version = "demo-v1"
+
+    def __init__(self, window_size: int = 100) -> None:
+        self.window_size = window_size
+        self.stride = window_size
 
     def predict(self, window: InferenceWindow) -> DetectorOutput:
         peak = max(
@@ -42,10 +52,19 @@ class _DemoDetector:
         )
 
 
-def build_detector(mode: DetectorMode) -> Detector:
+def build_detector(mode: DetectorMode, settings: Settings | None = None) -> Detector:
+    settings = settings or Settings(_env_file=None)
     if mode == "real":
-        raise ValueError(
-            "Real mode requires a configured model artifact and versioned manifest; "
-            "no real detector adapter is available."
+        if settings.model_path is None:
+            raise ValueError(
+                "Real mode requires a model artifact: set DIGITALTWIN_MODEL_PATH to the .h5 file."
+            )
+        # Imported here so demo mode never needs TensorFlow installed.
+        from digitaltwin.lstm_detector import load_lstm_detector
+
+        return load_lstm_detector(
+            settings.model_path,
+            window_size=settings.lstm_window_size,
+            stride=settings.lstm_stride,
         )
-    return _DemoDetector()
+    return _DemoDetector(settings.window_size)

@@ -30,9 +30,14 @@ _Avoid_: Sample index
 <!-- source: spec/00-product-and-domain.md:28 -->
 
 **Inference window**:
-A fixed-size, non-overlapping ordered set of telemetry samples for one device and boot, with no sequence gaps.
+A fixed-size ordered set of telemetry samples for one device and boot, with no sequence gaps. Consecutive windows start one window stride apart, so they overlap when the stride is smaller than the window size.
 _Avoid_: Batch, frame
-<!-- source: spec/00-product-and-domain.md:29 -->
+<!-- source: spec/00-product-and-domain.md:29; docs/adr/0001-live-lstm-inference-parity.md -->
+
+**Window stride**:
+The number of samples between the starts of two consecutive inference windows in one gap-free run; each detector defines its own window size and stride.
+_Avoid_: Step, hop
+<!-- source: docs/adr/0001-live-lstm-inference-parity.md -->
 
 **Prediction**:
 Binary fall/no-fall model output for one inference window; it is not confirmation of a real-world fall.
@@ -48,6 +53,11 @@ _Avoid_: Prediction label
 A deterministic test double for exercising the data path; its outputs are identified as demo/test-only.
 _Avoid_: LSTM model, trained detector
 <!-- source: spec/00-product-and-domain.md:32 -->
+
+**LSTM detector**:
+The trained fall model that scores each inference window with a probability of a fall; its predictions are real model output but still not confirmed falls.
+_Avoid_: Demo detector, ground truth
+<!-- source: docs/adr/0001-live-lstm-inference-parity.md -->
 
 **Outbox record**:
 A durable pending MQTT publication associated with a committed prediction, allowing delivery retries.

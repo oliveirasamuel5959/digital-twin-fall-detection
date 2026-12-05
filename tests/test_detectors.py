@@ -4,6 +4,7 @@ from uuid import UUID
 
 import pytest
 
+from digitaltwin.config import Settings
 from digitaltwin.detectors import build_detector
 from digitaltwin.windowing import InferenceWindow
 
@@ -55,5 +56,17 @@ def test_demo_detector_output_depends_on_window_features():
 
 
 def test_real_mode_fails_clearly_instead_of_falling_back_to_demo():
-    with pytest.raises(ValueError, match="artifact.*manifest"):
-        build_detector("real")
+    with pytest.raises(ValueError, match="DIGITALTWIN_MODEL_PATH"):
+        build_detector("real", Settings(_env_file=None, model_path=None))
+
+
+def test_real_mode_rejects_a_missing_model_file(tmp_path):
+    settings = Settings(_env_file=None, model_path=tmp_path / "missing.h5")
+    with pytest.raises(ValueError, match="not found"):
+        build_detector("real", settings)
+
+
+def test_demo_detector_windows_do_not_overlap():
+    detector = build_detector("demo", Settings(_env_file=None, window_size=50))
+
+    assert (detector.window_size, detector.stride) == (50, 50)

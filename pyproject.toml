@@ -25,6 +25,13 @@ digitaltwin-simulate = "digitaltwin.simulator.cli:main"
 digitaltwin-worker = "digitaltwin.worker:main"
 digitaltwin-phyphox = "digitaltwin.producers.phyphox:main"
 
+[project.optional-dependencies]
+lstm = [
+    "h5py>=3.12",
+    "numpy>=2",
+    "tensorflow==2.20.0",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

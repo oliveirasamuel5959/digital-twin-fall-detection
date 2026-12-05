@@ -83,7 +83,10 @@ services:
 
   # Telemetry ingest, window inference, and durable result publication (Phase 4).
   worker:
-    build: .
+    build:
+      context: .
+      args:
+        INSTALL_EXTRAS: lstm
     depends_on:
       mosquitto:
         condition: service_healthy
@@ -98,6 +101,12 @@ services:
       DIGITALTWIN_MODEL_MODE: ${DIGITALTWIN_MODEL_MODE:-demo}
       DIGITALTWIN_WINDOW_SIZE: ${DIGITALTWIN_WINDOW_SIZE:-100}
       DIGITALTWIN_SAMPLE_RATE_HZ: ${DIGITALTWIN_SAMPLE_RATE_HZ:-50}
+      # Real mode only: the Keras LSTM (base-w-600), mounted read-only below.
+      DIGITALTWIN_MODEL_PATH: /models/${DIGITALTWIN_MODEL_FILE:-lstm-epoch_19_valloss_0.2680_valacc_0.8901.h5}
+      DIGITALTWIN_LSTM_WINDOW_SIZE: ${DIGITALTWIN_LSTM_WINDOW_SIZE:-600}
+      DIGITALTWIN_LSTM_STRIDE: ${DIGITALTWIN_LSTM_STRIDE:-100}
+    volumes:
+      - ${DIGITALTWIN_MODEL_DIR:-../fall-anomaly-detection/models/base-w-600}:/models:ro
     command: ["digitaltwin-worker"]
     restart: unless-stopped
 
