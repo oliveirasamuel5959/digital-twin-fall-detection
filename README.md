@@ -2,7 +2,7 @@
 
 A local, containerised pipeline that carries six-axis motion telemetry (acceleration and angular velocity) over MQTT into a Python worker, persists every sample in PostgreSQL, scores fixed-size windows with a fall detector, publishes the results back over MQTT, and shows readings and predictions in Grafana. Telemetry comes from a deterministic **simulator** or from a live **iPhone running Phyphox**.
 
-> Predictions are model outputs, not confirmed falls. Only a **demo detector** exists today; the real model is not in the repository (see [Status](#status)).
+> Predictions are model outputs, not confirmed falls. The worker runs a demo detector by default and the trained LSTM in real mode; the model file itself lives in the `fall-anomaly-detection` repository (see [Real mode](#real-mode-the-lstm-detector)).
 
 ## Contents
 
@@ -279,6 +279,8 @@ It prints `replaying 3308 samples as demo-esp32-01 ... over 125.8s` and then `do
 Live data from the phone ([below](#live-data-from-an-iphone-phyphox)) or the simulator is scored the same way.
 
 The first prediction arrives when a boot has 600 samples (about 23 s at 26 Hz, 12 s at 50 Hz); after that, one every 100 samples. A sequence gap or a new boot starts the count again.
+
+To send live phone data instead, run the Phyphox producer ([docs/phyphox.md](docs/phyphox.md#live-lstm-inference)). `uv run digitaltwin-export <file.csv>` writes a stored boot back out in the same CSV format.
 
 ### 4. See the results
 

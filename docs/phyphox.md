@@ -102,7 +102,21 @@ docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
         ORDER BY event_time DESC LIMIT 200) recent;"'
 ```
 
-Grafana runs at <http://127.0.0.1:3000>. Open **Fall Detection Observability**, choose `phyphox-iphone-01` in the **device** selector, and narrow the time range to the last 5–15 minutes. Predictions are demo-model outputs, not confirmed falls.
+Grafana runs at <http://127.0.0.1:3000>. Open **Fall Detection Observability**, choose `phyphox-iphone-01` in the **device** selector, and narrow the time range to the last 5–15 minutes. Predictions come from whichever detector the worker runs — the demo detector by default, the LSTM in real mode (README, *Real mode*). Either way they are model outputs, not confirmed falls.
+
+## Live LSTM inference
+
+Switch the worker to real mode (README, *Real mode: the LSTM detector*), wait for `subscribed to ...` in its logs, then start the producer. Wear the phone **at the waist**, as in the recordings the model was validated on.
+
+- The first prediction appears about 600 samples after the producer starts (roughly 12–23 s), then one every 100 samples (roughly 2–4 s).
+- After more than 3 s without a published sample the producer skips one `seq`, and the worker starts fresh windows; the first prediction after an outage again needs 600 samples.
+
+Export a run to compare it with the offline script or replay it later (exports stay in the git-ignored `data/bench/`):
+
+```bash
+uv run digitaltwin-export data/bench/<name>.csv                 # most recent boot of phyphox-iphone-01
+uv run digitaltwin-export --boot-id <uuid> data/bench/<name>.csv
+```
 
 ## Troubleshooting
 
