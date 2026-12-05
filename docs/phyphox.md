@@ -80,7 +80,7 @@ Startup logs the device, boot ID and poll target. Every 10 s it logs the **achie
 - **Timestamps are approximate.** `ts_utc` is this computer's UTC time when the HTTP response arrived. It includes network and scheduling latency; it is **not** the sensor's event time.
 - **20 ms is a target, not a guarantee.** The loop polls on a fixed 20 ms grid; when a poll or publish runs late, missed slots are skipped (counted as overruns), never replayed in a burst. Polling is not lossless: samples the phone took between polls are not seen. No 50 Hz, gap-free or sensor-rate claim is made — read the achieved rate in the logs.
 - **Repeats are kept.** If the phone returns the same values twice, both polls are published as separate samples with distinct sequence numbers.
-- **Identity.** Each producer process gets a new `boot_id`; `seq` starts at 0 and advances only after the broker acknowledges the publish. A failed publish is retried with the identical sample, so QoS 1 redelivery stays idempotent in the database.
+- **Identity.** Each producer process gets a new `boot_id`; `seq` starts at 0 and advances only after the broker acknowledges the publish. A failed publish is retried with the identical sample, so QoS 1 redelivery stays idempotent in the database. After an outage — more than 3 s without a published sample — the next sample skips one `seq`, so no inference window joins motion from before and after it. Shorter stalls keep `seq` contiguous.
 
 ## Inspect the results
 

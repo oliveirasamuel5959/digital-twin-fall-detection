@@ -434,6 +434,46 @@ async def test_failed_poll_does_not_consume_sequence():
     assert [json.loads(payload)["seq"] for _, payload in publish.attempts] == [0]
 
 
+def _published_seqs(publish: _RecordingPublish) -> list[int]:
+    return [json.loads(payload)["seq"] for _, payload in publish.attempts]
+
+
+async def test_outage_longer_than_three_seconds_skips_one_sequence_number():
+    publish = _RecordingPublish()
+    producer = TelemetryProducer(device_id="phyphox-iphone-01", publish=publish, sleep=_no_sleep)
+
+    await producer.handle(READING, RECEIVED_AT)
+    await producer.handle(READING, RECEIVED_AT + timedelta(seconds=3.5))
+    await producer.handle(READING, RECEIVED_AT + timedelta(seconds=3.52))
+
+    # The skipped number is a sequence gap, so the worker starts a new gap-free run.
+    assert _published_seqs(publish) == [0, 2, 3]
+
+
+async def test_gap_of_three_seconds_or_less_keeps_sequence_contiguous():
+    publish = _RecordingPublish()
+    producer = TelemetryProducer(device_id="phyphox-iphone-01", publish=publish, sleep=_no_sleep)
+
+    await producer.handle(READING, RECEIVED_AT)
+    await producer.handle(READING, RECEIVED_AT + timedelta(seconds=3.0))
+    await producer.handle(READING, RECEIVED_AT + timedelta(seconds=4.5))
+
+    # Stalls like the ~1–1.5 s ones in the validated CSVs must not break windows.
+    assert _published_seqs(publish) == [0, 1, 2]
+
+
+async def test_publish_retry_keeps_the_sequence_number_of_the_retried_sample():
+    publish = _RecordingPublish(fail_times=5)
+    producer = TelemetryProducer(
+        device_id="phyphox-iphone-01", publish=publish, sleep=_no_sleep, retry_delay_s=1.0
+    )
+
+    await producer.handle(READING, RECEIVED_AT)
+    await producer.handle(READING, RECEIVED_AT + timedelta(milliseconds=20))
+
+    assert _published_seqs(publish) == [0] * 6 + [1]
+
+
 def test_each_producer_run_gets_a_new_boot_id():
     a = TelemetryProducer(device_id="phyphox-iphone-01", publish=_RecordingPublish())
     b = TelemetryProducer(device_id="phyphox-iphone-01", publish=_RecordingPublish())
