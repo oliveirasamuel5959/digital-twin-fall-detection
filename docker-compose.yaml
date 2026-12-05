@@ -110,6 +110,25 @@ services:
     command: ["digitaltwin-worker"]
     restart: unless-stopped
 
+  # Avatar UI (spec/07): MQTT -> twin state -> Server-Sent Events, plus the built frontend.
+  bridge:
+    build:
+      context: .
+      dockerfile: docker/bridge/Dockerfile
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    ports:
+      - "${BRIDGE_BIND:-127.0.0.1}:${BRIDGE_PORT:-8090}:8090"
+    environment:
+      DIGITALTWIN_MQTT_HOST: mosquitto
+      DIGITALTWIN_MQTT_PORT: "1883"
+      DIGITALTWIN_BRIDGE_MQTT_USERNAME: ${BRIDGE_MQTT_USERNAME:-bridge}
+      DIGITALTWIN_BRIDGE_MQTT_PASSWORD: ${BRIDGE_MQTT_PASSWORD:-bridge-dev-password}
+      DIGITALTWIN_BRIDGE_HOST: 0.0.0.0
+      DIGITALTWIN_BRIDGE_DEVICE_ID: ${DIGITALTWIN_BRIDGE_DEVICE_ID:-}
+    restart: unless-stopped
+
   grafana:
     image: grafana/grafana-oss:11.6.0
     restart: unless-stopped

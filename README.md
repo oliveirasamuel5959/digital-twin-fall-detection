@@ -32,6 +32,7 @@ A local, containerised pipeline that carries six-axis motion telemetry (accelera
 | Worker: ingest, windowing, detector, outbox publishing | Implemented (`digitaltwin-worker`) |
 | Detector | `demo-v1` by default; `DIGITALTWIN_MODEL_MODE=real` runs the Keras LSTM `base-w-600` (`lstm-base-w600-e19`) from the `fall-anomaly-detection` repository |
 | Grafana dashboard | Implemented, provisioned automatically |
+| Digital-twin avatar | Implemented (`digitaltwin-bridge` + `frontend/`): a 3D avatar that walks with the wearer and falls on a fall alert; see [spec/07](spec/07-digital-twin-avatar.md) |
 | Phyphox iPhone producer | Implemented and unit-tested (`digitaltwin-phyphox`); **live iPhone verification pending** |
 | `fall_detection` prototype package | Schemas, ORM models, repositories and YAML config only; no runnable service yet |
 | ESP32/MPU6050 firmware | Deferred |
@@ -70,6 +71,7 @@ On startup the worker first scores any complete windows already in the database,
 | `grafana-db-setup` | One-shot: creates the read-only `grafana_reader` role | `up` |
 | `worker` | `digitaltwin-worker` | `up` |
 | `grafana` | Grafana 11.6 bound to `127.0.0.1:3000`, datasource and dashboard provisioned | `up` |
+| `bridge` | `digitaltwin-bridge`: the avatar UI and its API on `127.0.0.1:8090` | `up` |
 | `simulator` | `digitaltwin-simulate`: a finite run, then exits | `--profile simulator` |
 | `phyphox-producer` | `digitaltwin-phyphox`: polls the phone until stopped | `--profile phyphox` |
 
@@ -82,14 +84,16 @@ src/digitaltwin/          runtime package
   repositories/           sample and inference persistence
   simulator/              deterministic generator + CLI
   producers/phyphox.py    Phyphox HTTP → MQTT producer
+  bridge/                 avatar bridge: activity estimate, fall alerts, SSE API
   worker.py, windowing.py, detectors.py, ingest.py, publisher.py, topics.py, config.py
+frontend/                 avatar UI (Vite, React, react-three-fiber)
 src/fall_detection/       prototype persistence package (sessions, derived events, ground truth)
 alembic/                  migrations (0001 runtime tables, 0002 prototype tables)
 configs/                  non-secret YAML defaults for the fall_detection prototype
-docker/                   Mosquitto config and ACL, Grafana reader-role SQL
+docker/                   Mosquitto config and ACL, Grafana reader-role SQL, bridge image
 grafana/                  datasource and dashboard provisioning
 scripts/                  gen-mosquitto-auth.sh (broker password file)
-spec/                     phase specifications 00–06
+spec/                     phase specifications 00–07
 tests/                    unit and PostgreSQL-backed tests
 docs/                     guides, research notes, design specs and plans
 ```
@@ -156,6 +160,8 @@ docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
   FROM prediction p JOIN outbox_message o USING (prediction_id)
   ORDER BY p.window_end_utc DESC LIMIT 10;"'
 ```
+
+Avatar: open <http://127.0.0.1:8090>. It follows the most recently active device, stands still, walks or runs with it, and falls and stays down on a fall prediction until you press **Acknowledge** ([spec/07](spec/07-digital-twin-avatar.md)).
 
 A default simulator run gives 300 samples and 3 predictions, all with `mode = demo` and `outbox = delivered`.
 

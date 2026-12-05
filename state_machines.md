@@ -38,3 +38,14 @@
 **Guards:** normal predictions never close an alert. After an acknowledgement, a fall prediction from the same boot whose window starts at or before the acknowledged alert's last window end is the same fall and opens nothing. Alerts live in bridge memory only.
 **Source:** `src/digitaltwin/bridge/alerts.py`, `spec/07-digital-twin-avatar.md`.
 
+## Avatar pose (frontend)
+
+**States:** offline, still, walking, running, falling, fallen
+**Initial:** offline (no bridge snapshot yet).
+**Transitions:**
+- Any pose → falling when a snapshot carries an open fall alert and the pose is neither falling nor fallen.
+- falling → fallen when the fall animation finishes.
+- falling/fallen stay put while the alert is open, whatever the activity, device presence or bridge connection.
+- Otherwise: offline when the bridge connection is lost, no device is followed or the device is offline; else still/walking/running from the activity estimate (`unknown` shows as still).
+**Source:** `frontend/src/avatar/machine.ts`, `spec/07-digital-twin-avatar.md`.
+

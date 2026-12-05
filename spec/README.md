@@ -17,6 +17,7 @@ The first runtime excludes FIWARE/Orion/Cygnus. The repository currently has no 
 5. [Observability dashboard](04-observability-dashboard.md) — Grafana datasource, filters, panels, and dashboard checks.
 6. [Phyphox iOS HTTP source](05-phyphox-mqtt-source.md) — Remote Access `/get` polling, strict six-axis validation, approximate receive-time timestamps, target poll rate, and producer MQTT permissions; ESP32 firmware is deferred.
 7. [End-to-end verification](06-end-to-end-verification.md) — acceptance matrix and implementation order.
+8. [Digital-twin avatar](07-digital-twin-avatar.md) — read-only bridge (activity estimate, presence, fall alerts over SSE) and the 3D avatar frontend that mirrors them.
 
 ## Cross-phase decisions
 

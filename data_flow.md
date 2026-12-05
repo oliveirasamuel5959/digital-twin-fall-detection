@@ -49,3 +49,11 @@
 **Transformations:** Generate window-level labels alongside samples without placing labels in MQTT telemetry payloads.
 **Shape at each step:** `WindowLabel` → evaluation-only metadata; MQTT contains `TelemetrySample` alone.
 **Source:** `src/digitaltwin/simulator/generator.py:1-4`, `src/digitaltwin/simulator/generator.py:51-60`.
+
+## Twin state to the avatar
+
+**Source:** MQTT `fall/v1/devices/+/telemetry` and `fall/v1/devices/+/inference`, read by the bridge's read-only `bridge` identity.
+**Sink:** Browsers on `GET /api/events` (Server-Sent Events); acknowledgements come back on `POST /api/alerts/{id}/ack`.
+**Transformations:** Validate both payload contracts against their topics; follow one device (configured, or the first to send while none is online and no alert is open); presence from receive time (offline after 3 s of silence); activity estimate from the std of acceleration magnitude over 2 s; fall alerts opened and extended by fall predictions, closed only by acknowledgement; broadcast the whole snapshot on every change, latest-wins per viewer. Nothing is persisted.
+**Shape at each step:** MQTT JSON → `TelemetrySample` / `InferenceResult` → `Twin` state → snapshot JSON `{device_id, online, activity, alert}` → SSE `twin` event → avatar pose (frontend reducer).
+**Source:** `src/digitaltwin/bridge/`, `frontend/src/avatar/machine.ts`, `spec/07-digital-twin-avatar.md`.
