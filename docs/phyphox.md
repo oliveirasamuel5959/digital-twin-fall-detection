@@ -130,4 +130,4 @@ uv run digitaltwin-export --boot-id <uuid> data/bench/<name>.csv
 
 ## Verify on a real iPhone
 
-Not yet done. To complete it: run the producer against the phone for a minute, record the achieved rate from the logs, confirm rows arrive with one `boot_id` and increasing `seq`, confirm the at-rest magnitude is about 9.81, and note which physical axis carries gravity for your phone orientation.
+Partly done on 2026-12-05; see [the bench notes](bench/phyphox-live-lstm-2026-12-05.md). Data path, restart, screen lock, pauses and the gravity axis (Y, about 9.8 m/s² at rest) are verified. Detection quality is **not**: over home Wi-Fi the rate was 12–23 Hz, so windows covered about 43 s and the spec/05 *Done when* criteria were not met. Next: repeat the bench protocol on the phone's personal hotspot with Auto-Lock off.
