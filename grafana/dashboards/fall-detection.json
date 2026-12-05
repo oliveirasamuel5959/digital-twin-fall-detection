@@ -9,6 +9,15 @@
         "iconColor": "rgba(0, 211, 255, 1)",
         "name": "Annotations & Alerts",
         "type": "dashboard"
+      },
+      {
+        "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
+        "enable": true,
+        "hide": false,
+        "iconColor": "rgba(230, 57, 70, 0.35)",
+        "name": "Fall detected",
+        "filter": {"exclude": false, "ids": [1, 2]},
+        "target": {"format": "table", "rawQuery": true, "refId": "Anno", "rawSql": "SELECT window_start_utc AS time, window_end_utc AS timeend, 'Fall detected · P(fall) ' || round(score::numeric, 2) AS text, device_id AS tags FROM prediction WHERE label AND model_version = 'lstm-base-w600-e19' AND $__timeFilter(window_end_utc) AND device_id IN (${device:sqlstring}) ORDER BY window_start_utc"}
       }
     ]
   },
@@ -21,35 +30,63 @@
   "panels": [
     {
       "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
-      "description": "Persisted acceleration samples by event time. Units are m/s².",
+      "description": "Persisted acceleration samples by event time. Units are m/s². Red regions are inference windows the LSTM predicted as falls; overlapping windows stack darker.",
       "fieldConfig": {
         "defaults": {"unit": "accMS2", "custom": {"drawStyle": "line", "lineInterpolation": "linear", "lineWidth": 1, "fillOpacity": 8, "showPoints": "never"}},
-        "overrides": []
+        "overrides": [
+          {"matcher": {"id": "byName", "options": "AccX"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#e63946"}}]},
+          {"matcher": {"id": "byName", "options": "AccY"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#2a9d8f"}}]},
+          {"matcher": {"id": "byName", "options": "AccZ"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#457b9d"}}]}
+        ]
       },
       "gridPos": {"h": 9, "w": 24, "x": 0, "y": 0},
       "id": 1,
       "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
       "targets": [
-        {"datasource": {"type": "postgres", "uid": "digitaltwin-postgres"}, "format": "time_series", "rawSql": "SELECT event_time AS time, accel_x AS \"Acceleration X\", accel_y AS \"Acceleration Y\", accel_z AS \"Acceleration Z\" FROM telemetry_sample WHERE $__timeFilter(event_time) AND device_id IN (${device:sqlstring}) ORDER BY event_time", "refId": "A"}
+        {"datasource": {"type": "postgres", "uid": "digitaltwin-postgres"}, "format": "time_series", "rawSql": "SELECT event_time AS time, accel_x AS \"AccX\", accel_y AS \"AccY\", accel_z AS \"AccZ\" FROM telemetry_sample WHERE $__timeFilter(event_time) AND device_id IN (${device:sqlstring}) ORDER BY event_time", "refId": "A"}
       ],
-      "title": "Acceleration · m/s²",
+      "title": "Accelerometer · m/s²",
       "type": "timeseries"
     },
     {
       "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
-      "description": "Persisted angular-velocity samples by event time. Units are rad/s.",
+      "description": "Persisted angular-velocity samples by event time. Units are rad/s. Red regions are inference windows the LSTM predicted as falls; overlapping windows stack darker.",
       "fieldConfig": {
         "defaults": {"unit": "rads", "custom": {"drawStyle": "line", "lineInterpolation": "linear", "lineWidth": 1, "fillOpacity": 8, "showPoints": "never"}},
-        "overrides": []
+        "overrides": [
+          {"matcher": {"id": "byName", "options": "GyroX"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#e67e22"}}]},
+          {"matcher": {"id": "byName", "options": "GyroY"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#6a1b9a"}}]},
+          {"matcher": {"id": "byName", "options": "GyroZ"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#f4a259"}}]}
+        ]
       },
       "gridPos": {"h": 9, "w": 24, "x": 0, "y": 9},
       "id": 2,
       "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
       "targets": [
-        {"datasource": {"type": "postgres", "uid": "digitaltwin-postgres"}, "format": "time_series", "rawSql": "SELECT event_time AS time, gyro_x AS \"Angular velocity X\", gyro_y AS \"Angular velocity Y\", gyro_z AS \"Angular velocity Z\" FROM telemetry_sample WHERE $__timeFilter(event_time) AND device_id IN (${device:sqlstring}) ORDER BY event_time", "refId": "A"}
+        {"datasource": {"type": "postgres", "uid": "digitaltwin-postgres"}, "format": "time_series", "rawSql": "SELECT event_time AS time, gyro_x AS \"GyroX\", gyro_y AS \"GyroY\", gyro_z AS \"GyroZ\" FROM telemetry_sample WHERE $__timeFilter(event_time) AND device_id IN (${device:sqlstring}) ORDER BY event_time", "refId": "A"}
       ],
-      "title": "Angular velocity · rad/s",
+      "title": "Gyroscope · rad/s",
       "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
+      "description": "Telemetry samples, duration and measured sampling rate in the selected time range, like the caption of the offline inference plot.",
+      "fieldConfig": {
+        "defaults": {"decimals": 2},
+        "overrides": [
+          {"matcher": {"id": "byName", "options": "Samples"}, "properties": [{"id": "decimals", "value": 0}]},
+          {"matcher": {"id": "byName", "options": "Duration"}, "properties": [{"id": "unit", "value": "s"}]},
+          {"matcher": {"id": "byName", "options": "Sampling rate"}, "properties": [{"id": "unit", "value": "hertz"}]}
+        ]
+      },
+      "gridPos": {"h": 3, "w": 24, "x": 0, "y": 18},
+      "id": 5,
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "colorMode": "none", "graphMode": "none", "justifyMode": "center", "orientation": "vertical", "textMode": "value_and_name", "wideLayout": true, "showPercentChange": false},
+      "targets": [
+        {"datasource": {"type": "postgres", "uid": "digitaltwin-postgres"}, "format": "table", "rawSql": "SELECT count(*) AS \"Samples\", extract(epoch FROM max(event_time) - min(event_time)) AS \"Duration\", count(*) / NULLIF(extract(epoch FROM max(event_time) - min(event_time)), 0) AS \"Sampling rate\" FROM telemetry_sample WHERE $__timeFilter(event_time) AND device_id IN (${device:sqlstring})", "refId": "A"}
+      ],
+      "title": "Selected range",
+      "type": "stat"
     },
     {
       "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
@@ -58,7 +95,7 @@
         "defaults": {"min": 0, "max": 1, "custom": {"drawStyle": "line", "lineWidth": 2, "showPoints": "always", "pointSize": 5}},
         "overrides": []
       },
-      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 18},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 21},
       "id": 3,
       "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}},
       "targets": [
@@ -72,7 +109,7 @@
       "datasource": {"type": "postgres", "uid": "digitaltwin-postgres"},
       "description": "Persisted prediction records; one row per model output, not a confirmed real-world fall.",
       "fieldConfig": {"defaults": {}, "overrides": []},
-      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 26},
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 29},
       "id": 4,
       "options": {"showHeader": true, "sortBy": [{"displayName": "Window end", "desc": true}]},
       "targets": [
@@ -87,7 +124,7 @@
       "type": "table"
     }
   ],
-  "refresh": "30s",
+  "refresh": "5s",
   "schemaVersion": 39,
   "tags": ["fall-detection", "telemetry", "predictions"],
   "templating": {
@@ -104,7 +141,7 @@
         "name": "device",
         "options": [],
         "query": "SELECT DISTINCT device_id AS __text, device_id AS __value FROM telemetry_sample ORDER BY 1",
-        "refresh": 1,
+        "refresh": 2,
         "regex": "",
         "type": "query"
       }
