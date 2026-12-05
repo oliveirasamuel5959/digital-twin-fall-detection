@@ -63,7 +63,10 @@ async def load_boot(
             boot_id = await session.scalar(
                 select(TelemetrySampleRecord.boot_id)
                 .where(TelemetrySampleRecord.device_id == device_id)
-                .order_by(TelemetrySampleRecord.event_time.desc())
+                .order_by(
+                    TelemetrySampleRecord.event_time.desc(),
+                    TelemetrySampleRecord.received_at.desc(),
+                )
                 .limit(1)
             )
             if boot_id is None:
@@ -108,7 +111,8 @@ def main(argv: list[str] | None = None) -> int:
 
     records = asyncio.run(_load(Settings().database_url, args.device_id, args.boot_id))
     if not records:
-        print(f"no telemetry stored for {args.device_id}", file=sys.stderr)
+        where = f"{args.device_id} boot {args.boot_id}" if args.boot_id else args.device_id
+        print(f"no telemetry stored for {where}", file=sys.stderr)
         return 1
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", newline="") as handle:

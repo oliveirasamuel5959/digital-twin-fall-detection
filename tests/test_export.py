@@ -61,6 +61,8 @@ def test_exported_csv_replays_with_same_values_and_spacing():
     out = io.StringIO()
     write_collector_csv([record(0, 0.0, 9.81), record(1, 0.02, 9.7), record(2, 1.25, 9.9)], out)
     out.seek(0)
+    first_row = next(csv.DictReader(io.StringIO(out.getvalue())))
+    assert float(first_row["timestamp"]) == T0.timestamp()
 
     items = build_replay(
         csv.DictReader(out), device_id="demo-esp32-01", boot_id=LATER_BOOT, start_utc=T0
@@ -96,3 +98,16 @@ def test_cli_help_exits_zero(capsys):
 
     assert exc.value.code == 0
     assert "collector" in capsys.readouterr().out
+
+
+def test_cli_reports_missing_telemetry_and_writes_nothing(tmp_path, monkeypatch, capsys):
+    async def no_records(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr("digitaltwin.export._load", no_records)
+    target = tmp_path / "x.csv"
+
+    assert main([str(target)]) == 1
+
+    assert "no telemetry stored" in capsys.readouterr().err
+    assert not target.exists()
