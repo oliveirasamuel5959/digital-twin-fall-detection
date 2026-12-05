@@ -34,6 +34,10 @@ RATE_LOG_INTERVAL_S = 10.0
 log = logging.getLogger(__name__)
 
 PUBLISH_RETRY_DELAY_S = 1.0
+# More than this much receive time between two published samples is an outage:
+# the next sample skips one sequence number so no inference window spans it.
+# The validated CSV recordings contain ~1–1.5 s stalls, which must not break windows.
+OUTAGE_GAP_S = 3.0
 
 Fetch = Callable[[], Awaitable[bytes]]
 Publish = Callable[[str, str], Awaitable[None]]
@@ -111,6 +115,11 @@ def parse_get_response(payload: bytes | str | Mapping[str, object]) -> AxisReadi
 
     if not isinstance(data, Mapping):
         raise ValueError("Phyphox response must be a JSON object")
+    status = data.get("status")
+    if not isinstance(status, Mapping):
+        raise ValueError("Phyphox response is missing its status object")
+    if status.get("measuring") is not True:
+        raise ValueError("Phyphox is not measuring")
     buffers = data.get("buffer")
     if not isinstance(buffers, Mapping):
         raise ValueError("Phyphox response is missing its buffer object")
@@ -295,16 +304,29 @@ class TelemetryProducer:
 
     One boot ID per process. ``seq`` advances only after the broker acknowledges
     the publish; a failed publish is retried with the identical sample.
+    After an outage (more than ``outage_gap_s`` between published samples) one
+    sequence number is skipped, so the gap is visible to windowing.
     """
 
     device_id: str
     publish: Publish
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     retry_delay_s: float = PUBLISH_RETRY_DELAY_S
+    outage_gap_s: float = OUTAGE_GAP_S
     boot_id: UUID = field(default_factory=uuid4)
     seq: int = 0
+    last_received_at: datetime | None = None
 
     async def handle(self, reading: AxisReading, received_at: datetime) -> None:
+        if self.last_received_at is not None:
+            gap_s = (received_at - self.last_received_at).total_seconds()
+            if gap_s > self.outage_gap_s:
+                log.warning(
+                    "no sample published for %.2fs; skipping seq %d to break the window",
+                    gap_s,
+                    self.seq,
+                )
+                self.seq += 1
         sample = make_telemetry_sample(
             reading,
             device_id=self.device_id,
@@ -326,6 +348,7 @@ class TelemetryProducer:
                     self.retry_delay_s,
                 )
                 await self.sleep(self.retry_delay_s)
+        self.last_received_at = received_at
         self.seq += 1
 
 
