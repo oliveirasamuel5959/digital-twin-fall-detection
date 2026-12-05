@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Iterable
 from uuid import uuid4
 
 from aiomqtt import Client
@@ -13,6 +14,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from digitaltwin.config import Settings
 from digitaltwin.detectors import Detector, build_detector
 from digitaltwin.ingest import validate_telemetry_message
+from digitaltwin.models.sample import TelemetrySampleRecord
 from digitaltwin.publisher import publish_outbox_record
 from digitaltwin.repositories.inference_repository import InferenceRepository
 from digitaltwin.repositories.sample_repository import SampleRepository
@@ -31,15 +33,30 @@ async def process_available_windows(
     repository: InferenceRepository,
     detector: Detector,
     window_size: int,
+    stride: int | None = None,
 ) -> int:
-    windows = complete_windows(await repository.load_samples(), window_size)
+    """Predict every unrecorded window in the whole history (startup recovery)."""
+    samples = await repository.load_samples()
     existing = await repository.predicted_window_identities(detector.model_version)
+    return await predict_windows(repository, detector, samples, existing, window_size, stride)
+
+
+async def predict_windows(
+    repository: InferenceRepository,
+    detector: Detector,
+    samples: Iterable[TelemetrySampleRecord],
+    existing: set[tuple[str, object, int, int]],
+    window_size: int,
+    stride: int | None = None,
+) -> int:
+    windows = complete_windows(samples, window_size, stride)
     saved = 0
     for window in windows:
         identity = (window.device_id, window.boot_id, window.start_seq, window.end_seq)
         if identity in existing:
             continue
-        output = detector.predict(window)
+        # Model inference can take tens of milliseconds; keep the MQTT loop responsive.
+        output = await asyncio.to_thread(detector.predict, window)
         result = InferenceResult(
             schema_version=1,
             prediction_id=uuid4(),
@@ -64,10 +81,22 @@ async def process_new_sample(
     detector: Detector,
     sample: TelemetrySample,
     window_size: int,
+    stride: int | None = None,
 ) -> int:
+    stride = window_size if stride is None else stride
     if not await sample_repository.insert(sample):
         return 0
-    return await process_available_windows(inference_repository, detector, window_size)
+    tail = await inference_repository.load_stream_tail(
+        sample.device_id, sample.boot_id, sample.seq, detector.model_version, stride
+    )
+    if not tail:
+        return 0
+    existing = await inference_repository.predicted_window_identities(
+        detector.model_version, stream=(sample.device_id, sample.boot_id, tail[0].seq)
+    )
+    return await predict_windows(
+        inference_repository, detector, tail, existing, window_size, stride
+    )
 
 
 async def drain_pending_outbox(client: Client, repository: InferenceRepository) -> None:
@@ -78,7 +107,13 @@ async def drain_pending_outbox(client: Client, repository: InferenceRepository) 
 
 async def run(settings: Settings) -> None:
     # Construct first so unsupported real mode fails before opening DB or MQTT connections.
-    detector = build_detector(settings.model_mode)
+    detector = build_detector(settings.model_mode, settings)
+    logger.info(
+        "detector %s: window %d samples, stride %d",
+        detector.model_version,
+        detector.window_size,
+        detector.stride,
+    )
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     sample_repository = SampleRepository(session_factory)
@@ -86,7 +121,7 @@ async def run(settings: Settings) -> None:
 
     try:
         recovered = await process_available_windows(
-            inference_repository, detector, settings.window_size
+            inference_repository, detector, detector.window_size, detector.stride
         )
         logger.info("recovered %d new inference windows", recovered)
 
@@ -114,7 +149,8 @@ async def run(settings: Settings) -> None:
                             inference_repository,
                             detector,
                             sample,
-                            settings.window_size,
+                            detector.window_size,
+                            detector.stride,
                         )
                         if count:
                             logger.info("persisted %d new inference windows", count)

@@ -75,6 +75,34 @@ def test_window_size_must_be_positive():
         complete_windows([], window_size=0)
 
 
+def test_stride_smaller_than_window_produces_overlapping_windows():
+    samples = [sample("sensor-a", BOOT, seq) for seq in range(800)]
+
+    windows = complete_windows(samples, window_size=600, stride=100)
+
+    assert [(w.start_seq, w.end_seq) for w in windows] == [(0, 599), (100, 699), (200, 799)]
+
+
+def test_overlapping_windows_restart_alignment_after_a_gap():
+    samples = [sample("sensor-a", BOOT, seq) for seq in (*range(5), *range(6, 11))]
+
+    windows = complete_windows(samples, window_size=3, stride=1)
+
+    assert [(w.start_seq, w.end_seq) for w in windows] == [
+        (0, 2),
+        (1, 3),
+        (2, 4),
+        (6, 8),
+        (7, 9),
+        (8, 10),
+    ]
+
+
+def test_stride_must_be_positive():
+    with pytest.raises(ValueError, match="positive"):
+        complete_windows([], window_size=2, stride=0)
+
+
 def test_inference_window_is_immutable():
     window = InferenceWindow("sensor-a", BOOT, (sample("sensor-a", BOOT, 0),))
 

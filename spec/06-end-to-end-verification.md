@@ -23,7 +23,7 @@ Each implementation phase should leave prior acceptance checks passing. Model ac
 | Simulator | Fixed seed/config reproduces records; finite run exits; ground-truth labels remain outside MQTT payloads. |
 | MQTT | QoS 1 client publish/subscribe works with configured credentials; unauthorized ACL operations fail; broker state persists across restart. |
 | Persistence | Alembic migration is repeatable; async DB access works; duplicate `(device, boot, seq)` yields one sample; all records survive restart. |
-| Windowing | Exact feature order/size; non-overlap; no cross-device/boot/gap windows; incomplete windows wait; restart rebuild avoids duplicate predictions. |
+| Windowing | Exact feature order/size; configured stride (overlap in real mode); no cross-device/boot/gap windows; incomplete windows wait; restart rebuild avoids duplicate predictions. |
 | Inference | Demo outputs deterministic and marked test-only; real mode fails fast without manifest/artifact and validates shapes/finite results when present. |
 | Outbox | Prediction and outbox commit atomically; simulated publish failure leaves a retryable row; successful QoS 1 acknowledgement marks it delivered. |
 | Grafana | Provisioning is automatic; device/time filters work; six channels use declared units; score/label and demo/real identity are visible. |

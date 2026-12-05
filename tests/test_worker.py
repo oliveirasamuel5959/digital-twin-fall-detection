@@ -3,9 +3,14 @@ from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
+from sqlalchemy import event, select
 
 from digitaltwin.config import Settings
 from digitaltwin.detectors import build_detector
+from digitaltwin.models.prediction import PredictionRecord
+from digitaltwin.models.sample import TelemetrySampleRecord
+from digitaltwin.repositories.inference_repository import InferenceRepository
+from digitaltwin.repositories.sample_repository import SampleRepository
 from digitaltwin.schemas.telemetry import AxisVector, TelemetrySample
 from digitaltwin.worker import (
     drain_pending_outbox,
@@ -44,6 +49,29 @@ def sample(seq: int) -> TelemetrySample:
     )
 
 
+async def feed(session_factory, samples, window_size, stride=None):
+    """Run samples through the worker's per-message path with real repositories."""
+    sample_repository = SampleRepository(session_factory)
+    inference_repository = InferenceRepository(session_factory)
+    detector = build_detector("demo")
+    for item in samples:
+        await process_new_sample(
+            sample_repository, inference_repository, detector, item, window_size, stride
+        )
+
+
+async def predicted_windows(session_factory):
+    async with session_factory() as session:
+        rows = await session.execute(
+            select(
+                PredictionRecord.device_id,
+                PredictionRecord.window_start_seq,
+                PredictionRecord.window_end_seq,
+            ).order_by(PredictionRecord.device_id, PredictionRecord.window_start_seq)
+        )
+        return [tuple(row) for row in rows]
+
+
 class FakeInferenceRepository:
     def __init__(self, samples=(), existing=()):
         self.samples = list(samples)
@@ -56,7 +84,10 @@ class FakeInferenceRepository:
     async def load_samples(self):
         return tuple(self.samples)
 
-    async def predicted_window_identities(self, model_version):
+    async def load_stream_tail(self, device_id, boot_id, seq, model_version, stride):
+        return tuple(self.samples)
+
+    async def predicted_window_identities(self, model_version, stream=None):
         return self.existing
 
     async def save_prediction(self, result, topic):
@@ -93,8 +124,9 @@ class FakeClient:
 
 
 def test_real_detector_mode_fails_before_worker_connections_are_created():
-    with pytest.raises(ValueError, match="artifact.*manifest"):
-        build_detector(Settings(model_mode="real").model_mode)
+    settings = Settings(_env_file=None, model_mode="real", model_path=None)
+    with pytest.raises(ValueError, match="DIGITALTWIN_MODEL_PATH"):
+        build_detector(settings.model_mode, settings)
 
 
 async def test_recovery_processes_complete_windows_and_skips_partial_tail():
@@ -172,3 +204,84 @@ async def test_outbox_drain_publishes_until_pending_rows_are_empty():
     assert client.published == [("topic/one", "one", 1), ("topic/two", "two", 1)]
     assert repository.delivered == [1, 2]
     assert repository.pending == []
+
+
+async def test_work_per_new_sample_does_not_grow_with_stored_history(session_factory):
+    history = [sample(seq) for seq in range(40)]
+    other_stream = [sample(seq).model_copy(update={"device_id": "sensor-b"}) for seq in range(3)]
+    await feed(session_factory, other_stream + history, window_size=4)
+
+    loaded = []
+
+    def count_load(record, context):
+        loaded.append(record.seq)
+
+    event.listen(TelemetrySampleRecord, "load", count_load)
+    try:
+        await feed(session_factory, [sample(seq) for seq in range(40, 44)], window_size=4)
+    finally:
+        event.remove(TelemetrySampleRecord, "load", count_load)
+
+    # Each of the four messages may read its own unfinished window, nothing older.
+    assert sorted(loaded) == [40, 40, 40, 40, 41, 41, 41, 42, 42, 43]
+    assert (await predicted_windows(session_factory))[-1] == ("sensor-a", 40, 43)
+
+
+async def test_windows_restart_after_a_gap(session_factory):
+    await feed(session_factory, [sample(seq) for seq in (0, 1, 2, 4, 5, 6, 7)], window_size=2)
+
+    assert await predicted_windows(session_factory) == [
+        ("sensor-a", 0, 1),
+        ("sensor-a", 4, 5),
+        ("sensor-a", 6, 7),
+    ]
+
+
+async def test_late_sample_completes_a_window_older_than_the_latest_prediction(session_factory):
+    await feed(session_factory, [sample(seq) for seq in (0, 2, 3, 1)], window_size=2)
+
+    assert await predicted_windows(session_factory) == [
+        ("sensor-a", 0, 1),
+        ("sensor-a", 2, 3),
+    ]
+
+
+async def test_overlapping_windows_are_emitted_once_each_as_samples_arrive(session_factory):
+    await feed(session_factory, [sample(seq) for seq in range(12)], window_size=6, stride=2)
+
+    assert await predicted_windows(session_factory) == [
+        ("sensor-a", 0, 5),
+        ("sensor-a", 2, 7),
+        ("sensor-a", 4, 9),
+        ("sensor-a", 6, 11),
+    ]
+
+
+async def test_overlapping_per_sample_work_is_bounded_by_the_window(session_factory):
+    await feed(session_factory, [sample(seq) for seq in range(40)], window_size=6, stride=2)
+
+    loaded = []
+
+    def count_load(record, context):
+        loaded.append(record.seq)
+
+    event.listen(TelemetrySampleRecord, "load", count_load)
+    try:
+        await feed(session_factory, [sample(40)], window_size=6, stride=2)
+    finally:
+        event.remove(TelemetrySampleRecord, "load", count_load)
+
+    # The last window ending before 40 is (34, 39); the next one starts at 36.
+    assert sorted(loaded) == [36, 37, 38, 39, 40]
+
+
+async def test_overlapping_recovery_matches_incremental_processing(session_factory):
+    await feed(session_factory, [sample(seq) for seq in range(12)], window_size=6, stride=2)
+    incremental = await predicted_windows(session_factory)
+
+    count = await process_available_windows(
+        InferenceRepository(session_factory), build_detector("demo"), window_size=6, stride=2
+    )
+
+    assert count == 0
+    assert await predicted_windows(session_factory) == incremental

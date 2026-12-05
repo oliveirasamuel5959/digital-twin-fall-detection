@@ -12,6 +12,8 @@ A local, containerised pipeline that carries six-axis motion telemetry (accelera
 - [Prerequisites](#prerequisites)
 - [Run the full pipeline](#run-the-full-pipeline)
   - [Watch MQTT traffic](#watch-mqtt-traffic)
+  - [Test a topic subscription](#test-a-topic-subscription)
+- [Real mode: the LSTM detector](#real-mode-the-lstm-detector)
 - [Live data from an iPhone (Phyphox)](#live-data-from-an-iphone-phyphox)
 - [Run components on the host](#run-components-on-the-host)
 - [Configuration](#configuration)
@@ -28,7 +30,7 @@ A local, containerised pipeline that carries six-axis motion telemetry (accelera
 | Telemetry/inference contracts, topics | Implemented (`src/digitaltwin/schemas/`, `src/digitaltwin/topics.py`) |
 | Deterministic simulator | Implemented (`digitaltwin-simulate`) |
 | Worker: ingest, windowing, detector, outbox publishing | Implemented (`digitaltwin-worker`) |
-| Detector | **Demo only** (`demo-v1`). `DIGITALTWIN_MODEL_MODE=real` fails at startup: no model artifact or manifest is available |
+| Detector | `demo-v1` by default; `DIGITALTWIN_MODEL_MODE=real` runs the Keras LSTM `base-w-600` (`lstm-base-w600-e19`) from the `fall-anomaly-detection` repository |
 | Grafana dashboard | Implemented, provisioned automatically |
 | Phyphox iPhone producer | Implemented and unit-tested (`digitaltwin-phyphox`); **live iPhone verification pending** |
 | `fall_detection` prototype package | Schemas, ORM models, repositories and YAML config only; no runnable service yet |
@@ -52,7 +54,7 @@ What the worker does with each telemetry message (`src/digitaltwin/worker.py`):
 
 1. Validates the topic and payload against `TelemetrySample` and checks that the payload's `device_id` matches the topic (`src/digitaltwin/ingest.py`). Invalid messages are logged and dropped.
 2. Inserts the sample idempotently, keyed by `(device_id, boot_id, seq)`, so QoS 1 redelivery creates no duplicates.
-3. Builds complete, non-overlapping windows of `DIGITALTWIN_WINDOW_SIZE` samples (default 100) per device and boot. A window never spans a sequence gap or a boot change (`src/digitaltwin/windowing.py`).
+3. Builds complete windows per device and boot, sized and strided by the detector: demo mode uses non-overlapping windows of `DIGITALTWIN_WINDOW_SIZE` samples (default 100); real mode uses 600-sample windows starting every 100 samples. A window never spans a sequence gap or a boot change (`src/digitaltwin/windowing.py`).
 4. Scores each new window and stores the prediction together with an outbox row in one transaction.
 5. Publishes pending outbox rows at QoS 1 and marks them delivered. Failed publishes stay pending for retry.
 
@@ -157,7 +159,7 @@ docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -
 
 A default simulator run gives 300 samples and 3 predictions, all with `mode = demo` and `outbox = delivered`.
 
-Grafana: open <http://127.0.0.1:3000>, sign in as `admin` with your `GRAFANA_ADMIN_PASSWORD`, open **Fall Detection Observability**, pick the device in the **device** selector, and set the time range to cover the run. The panels show acceleration (m/s²), angular velocity (rad/s), prediction scores and a prediction table.
+Grafana: open <http://127.0.0.1:3000>, sign in as `admin` with your `GRAFANA_ADMIN_PASSWORD`, open **Fall Detection Observability**, pick the device in the **device** selector, and set the time range to cover the run. The panels show the accelerometer (m/s²) and gyroscope (rad/s) with red **Fall detected** regions for windows the LSTM predicted as falls (overlapping windows stack darker), the sample count, duration and measured sampling rate of the selected range, prediction scores and a prediction table. The dashboard refreshes every 5 s.
 
 Grafana applies `GRAFANA_ADMIN_PASSWORD` only when its data volume is first created. If the password in `.env` changed afterwards, or was changed in the UI, sign-in fails. To set it back to the `.env` value without putting it on the command line:
 
@@ -193,11 +195,125 @@ docker compose exec -T -e MQTT_USER -e MQTT_PASS mosquitto sh -c \
 
 Press **Ctrl-C** to stop.
 
+### Test a topic subscription
+
+Use this to check that readings reach the broker, for example from the iPhone. It opens `mosquitto_sub` in the running broker container with `docker exec -it`, logged in as `worker`, the account that may read telemetry:
+
+```bash
+set -a; . ./.env; set +a
+export MQTT_USER="$WORKER_MQTT_USERNAME" MQTT_PASS="$WORKER_MQTT_PASSWORD"
+docker exec -it -e MQTT_USER -e MQTT_PASS digitaltwin-mosquitto-1 sh -c \
+  'exec mosquitto_sub -h 127.0.0.1 -p 1883 -u "$MQTT_USER" -P "$MQTT_PASS" -t "fall/v1/devices/phyphox-iphone-01/telemetry" -v'
+```
+
+Each line shows the topic followed by a JSON sample with `device_id`, `boot_id`, `seq`, `ts_utc`, `accel` and `gyro`. Press **Ctrl-C** to stop.
+
+| To | Change |
+|---|---|
+| Read the simulator instead | use the topic `fall/v1/devices/demo-esp32-01/telemetry` |
+| Read every device | use the topic `fall/v1/devices/+/telemetry` |
+| Stop after five messages | add `-C 5` after `-v` |
+| Give up after 10 seconds | add `-W 10` after `-v` |
+
+If nothing appears, check that a producer is publishing: for the iPhone, the experiment must be running and `docker compose logs -f phyphox-producer` should show successful polls. A topic the account may not read also stays silent, without an error. `worker` cannot read inference topics; see [MQTT topics and broker permissions](#mqtt-topics-and-broker-permissions).
+
 ### Stop or reset
 
 ```bash
 docker compose down        # stop, keep data
 docker compose down -v     # stop and delete broker, database and Grafana volumes
+```
+
+## Real mode: the LSTM detector
+
+Real mode runs the trained Keras LSTM `base-w-600` (input 600 × `[AccX, AccY, AccZ, GyroX, GyroY, GyroZ]`, softmax `[Fall, Normal]`) instead of the demo detector. Each 600-sample window, a new one every 100 samples, is rotated −π about z and standardized on its own before scoring; `score` is P(fall) and `label` is the argmax. Why this differs from the training setup (200 Hz, a saved scaler) is recorded in [docs/adr/0001](docs/adr/0001-live-lstm-inference-parity.md).
+
+### 1. Get the model
+
+The model is not stored in this repository. Clone `fall-anomaly-detection` next to it, so this file exists:
+
+```
+../fall-anomaly-detection/models/base-w-600/lstm-epoch_19_valloss_0.2680_valacc_0.8901.h5
+```
+
+The worker mounts that folder read-only at `/models` and never writes to the file. To use another location, set `DIGITALTWIN_MODEL_DIR` (host folder) and `DIGITALTWIN_MODEL_FILE` (file name in it) in `.env`.
+
+### 2. Switch the worker to real mode
+
+Set the mode in `.env`, so every later `docker compose up` keeps it:
+
+```bash
+DIGITALTWIN_MODEL_MODE=real
+```
+
+Then rebuild and restart the worker (the rest of the stack from [Run the full pipeline](#run-the-full-pipeline) must be up):
+
+```bash
+docker compose up -d --build worker
+docker compose logs -f worker   # Ctrl-C once "subscribed to ..." appears
+```
+
+The logs should show:
+
+```
+detector lstm-base-w600-e19: window 600 samples, stride 100
+recovered N new inference windows
+subscribed to fall/v1/devices/+/telemetry
+```
+
+The worker image includes TensorFlow (the `lstm` extra, about 3 GB). The first build downloads it and can take from a few minutes to over 20 on a slow connection; later code changes rebuild in about a minute.
+
+On startup the worker first scores every stored window that has no LSTM prediction yet, about 0.03 s each, and only then subscribes to MQTT. Telemetry published before `subscribed` appears is dropped by the broker, so wait for that line before sending data.
+
+### 3. Send telemetry
+
+Replay a recorded CSV (`timestamp,AccX,AccY,AccZ,GyroX,GyroY,GyroZ`, epoch seconds, m/s², rad/s) as live telemetry from `demo-esp32-01`. It uses the recording's own timing, a fresh boot ID, and timestamps starting now:
+
+```bash
+set -a; . ./.env; set +a   # broker address and the device's MQTT password
+uv run digitaltwin-replay ../fall-anomaly-detection/sensor_output/sensor_data_fall_6.csv
+```
+
+It prints `replaying 3308 samples as demo-esp32-01 ... over 125.8s` and then `done`. Options: `--speed 4` plays four times faster (timestamps keep the original spacing, so part of the run is briefly in the future); `--device-id` and `--password-env` publish as another device; `--help` lists them all.
+
+Live data from the phone ([below](#live-data-from-an-iphone-phyphox)) or the simulator is scored the same way.
+
+The first prediction arrives when a boot has 600 samples (about 23 s at 26 Hz, 12 s at 50 Hz); after that, one every 100 samples. A sequence gap or a new boot starts the count again.
+
+### 4. See the results
+
+**Grafana:** open <http://127.0.0.1:3000>, then **Fall Detection Observability**. Pick the device in **device** and set the time range to cover the run (**Last 5 minutes** while replaying). The accelerometer and gyroscope panels show a red **Fall detected** region for each window predicted as a fall; overlapping fall windows stack darker. The **Selected range** panel shows the sample count, duration and measured sampling rate. The dashboard refreshes every 5 s. If a new device is missing from the list, reload the page.
+
+**MQTT:** watch predictions as they are published:
+
+```bash
+set -a; . ./.env; set +a
+docker compose exec mosquitto mosquitto_sub -u demo-esp32-01 -P "$SIMULATOR_MQTT_PASSWORD" \
+  -t 'fall/v1/devices/demo-esp32-01/inference' -v
+```
+
+**PostgreSQL:** list the LSTM predictions:
+
+```bash
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
+  SELECT device_id, window_start_seq, window_end_seq, window_end_utc, label, round(score::numeric, 3) AS p_fall
+  FROM prediction WHERE model_version = '"'"'lstm-base-w600-e19'"'"'
+  ORDER BY window_end_utc DESC LIMIT 20;"'
+```
+
+The full `sensor_data_fall_6.csv` replay gives 28 windows, 4 of them predicted as falls.
+
+### Back to demo mode, or running on the host
+
+Set `DIGITALTWIN_MODEL_MODE=demo` in `.env` and run `docker compose up -d worker`. Predictions from both detectors stay in the database, told apart by `model_version`.
+
+To run the worker on the host in real mode instead of in Docker:
+
+```bash
+uv sync --extra lstm
+DIGITALTWIN_MODEL_MODE=real \
+DIGITALTWIN_MODEL_PATH=../fall-anomaly-detection/models/base-w-600/lstm-epoch_19_valloss_0.2680_valacc_0.8901.h5 \
+uv run digitaltwin-worker
 ```
 
 ## Live data from an iPhone (Phyphox)
@@ -241,7 +357,7 @@ All settings come from environment variables, optionally loaded from `.env`. [.e
 | Prefix | Read by | Covers |
 |---|---|---|
 | *(none)* | Compose, `scripts/gen-mosquitto-auth.sh` | ports, broker accounts, Postgres bootstrap, Grafana passwords |
-| `DIGITALTWIN_` | `src/digitaltwin/config.py` | worker MQTT and database connection, `MODEL_MODE` (`demo`/`real`), `WINDOW_SIZE`, `SAMPLE_RATE_HZ`, `LOG_LEVEL` |
+| `DIGITALTWIN_` | `src/digitaltwin/config.py` | worker MQTT and database connection, `MODEL_MODE` (`demo`/`real`), `WINDOW_SIZE`, `SAMPLE_RATE_HZ`, `MODEL_PATH`, `LSTM_WINDOW_SIZE`, `LSTM_STRIDE`, `LOG_LEVEL` (Compose also reads `MODEL_DIR` and `MODEL_FILE`) |
 | `SIM_` | `src/digitaltwin/simulator/generator.py` | simulator device, boot, seed, windows, sample rate, start time |
 | `PHYPHOX_` | `src/digitaltwin/producers/phyphox.py` | phone URL, poll interval, HTTP timeout, producer MQTT account |
 | `FALL_DETECTION_` | `src/fall_detection/config.py` | prototype package settings; YAML defaults live in `configs/` |
@@ -306,12 +422,13 @@ bash -n scripts/gen-mosquitto-auth.sh
 - [spec/](spec/README.md): product scope and phase specifications, including the end-to-end acceptance matrix ([spec/06](spec/06-end-to-end-verification.md))
 - [docs/phyphox.md](docs/phyphox.md): iPhone/Phyphox guide
 - [CONTEXT.md](CONTEXT.md): domain vocabulary (device, boot, inference window, prediction, outbox…)
+- [docs/adr/](docs/adr/): architecture decisions, starting with how live LSTM inference relates to training and the offline script
 - [data_flow.md](data_flow.md) and [state_machines.md](state_machines.md): data movement and lifecycle states
 - `docs/research/`, `docs/superpowers/`: research notes, design specs and implementation plans
 
 ## Limitations
 
-- **No real model.** Real mode needs the trained artifact, a versioned manifest, preprocessing details and labelled evaluation data, none of which are in the repository. Until then predictions come from the demo detector and say nothing about real falls.
+- **The LSTM sees data unlike its training data.** It was trained on SisFall at 200 Hz with a scaler that was not saved; live telemetry arrives at 26–50 Hz and each window is standardized on its own. Live predictions resemble the offline script's results but do not match them window for window. Predictions are never confirmed falls. See [docs/adr/0001](docs/adr/0001-live-lstm-inference-parity.md).
 - **Development security only.** MQTT is plaintext on the LAN (no TLS), and Phyphox Remote Access is unauthenticated HTTP. Use a trusted private network and development passwords, and no real-person data without consent.
 - **No retention policy.** All samples and predictions are kept.
 - **iPhone path not yet verified on a device.** See [docs/phyphox.md](docs/phyphox.md#verify-on-a-real-iphone).

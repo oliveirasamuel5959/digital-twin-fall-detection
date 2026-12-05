@@ -142,3 +142,19 @@ async def test_publish_failure_increments_attempt_and_remains_retryable(session_
     assert failed_attempt.last_error == "broker unavailable"
     assert failed_attempt.last_attempt_at is not None
     assert len(await repository.pending_outbox()) == 1
+
+
+async def test_prediction_identities_can_be_limited_to_the_recent_part_of_a_stream(session_factory):
+    repository = InferenceRepository(session_factory)
+    for result in (
+        inference_result(0),
+        inference_result(2),
+        inference_result(2).model_copy(update={"prediction_id": uuid4(), "device_id": "sensor-b"}),
+    ):
+        assert await repository.save_prediction(result, TOPIC)
+
+    identities = await repository.predicted_window_identities(
+        "demo-v1", stream=("sensor-a", BOOT, 2)
+    )
+
+    assert identities == {("sensor-a", BOOT, 2, 3)}

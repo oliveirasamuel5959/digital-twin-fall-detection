@@ -47,16 +47,23 @@ class InferenceWindow:
 
 
 def complete_windows(
-    samples: Iterable[TelemetrySampleRecord], window_size: int
+    samples: Iterable[TelemetrySampleRecord], window_size: int, stride: int | None = None
 ) -> tuple[InferenceWindow, ...]:
+    """Cut each gap-free run into windows of ``window_size`` starting every ``stride`` samples.
+
+    ``stride`` defaults to ``window_size`` (non-overlapping windows).
+    """
     if window_size <= 0:
         raise ValueError("window_size must be positive")
+    step = window_size if stride is None else stride
+    if step <= 0:
+        raise ValueError("stride must be positive")
 
     windows: list[InferenceWindow] = []
     run: list[TelemetrySampleRecord] = []
 
     def flush() -> None:
-        for start in range(0, len(run) - window_size + 1, window_size):
+        for start in range(0, len(run) - window_size + 1, step):
             chunk = tuple(run[start : start + window_size])
             windows.append(InferenceWindow(chunk[0].device_id, chunk[0].boot_id, chunk))
 

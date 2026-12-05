@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -29,9 +30,51 @@ class InferenceRepository:
             )
             return tuple(result.all())
 
+    async def load_stream_tail(
+        self, device_id: str, boot_id: UUID, seq: int, model_version: str, stride: int
+    ) -> tuple[TelemetrySampleRecord, ...]:
+        """Load one stream from where the window after the last one predicted before ``seq`` starts.
+
+        That is ``stride`` samples after the start of the last window ending before ``seq``
+        (just after its end when windows do not overlap). Only these samples can form a window
+        that the new sample changes.
+        """
+        last_start = (
+            select(PredictionRecord.window_start_seq)
+            .where(
+                PredictionRecord.device_id == device_id,
+                PredictionRecord.boot_id == boot_id,
+                PredictionRecord.model_version == model_version,
+                PredictionRecord.window_end_seq < seq,
+            )
+            .order_by(PredictionRecord.window_end_seq.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+        async with self._session_factory() as session:
+            result = await session.scalars(
+                select(TelemetrySampleRecord)
+                .where(
+                    TelemetrySampleRecord.device_id == device_id,
+                    TelemetrySampleRecord.boot_id == boot_id,
+                    TelemetrySampleRecord.seq >= func.coalesce(last_start + stride, 0),
+                )
+                .order_by(TelemetrySampleRecord.seq)
+            )
+            return tuple(result.all())
+
     async def predicted_window_identities(
-        self, model_version: str
+        self, model_version: str, stream: tuple[str, UUID, int] | None = None
     ) -> set[tuple[str, object, int, int]]:
+        """Recorded windows; ``stream`` is ``(device_id, boot_id, first_seq)`` to limit them."""
+        conditions = [PredictionRecord.model_version == model_version]
+        if stream is not None:
+            device_id, boot_id, first_seq = stream
+            conditions += [
+                PredictionRecord.device_id == device_id,
+                PredictionRecord.boot_id == boot_id,
+                PredictionRecord.window_start_seq >= first_seq,
+            ]
         async with self._session_factory() as session:
             result = await session.execute(
                 select(
@@ -39,7 +82,7 @@ class InferenceRepository:
                     PredictionRecord.boot_id,
                     PredictionRecord.window_start_seq,
                     PredictionRecord.window_end_seq,
-                ).where(PredictionRecord.model_version == model_version)
+                ).where(*conditions)
             )
             return set(result.all())
 
