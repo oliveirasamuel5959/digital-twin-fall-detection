@@ -25,6 +25,7 @@ digitaltwin-simulate = "digitaltwin.simulator.cli:main"
 digitaltwin-worker = "digitaltwin.worker:main"
 digitaltwin-phyphox = "digitaltwin.producers.phyphox:main"
 digitaltwin-replay = "digitaltwin.replay:main"
+digitaltwin-export = "digitaltwin.export:main"
 
 [project.optional-dependencies]
 lstm = [

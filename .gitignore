@@ -226,3 +226,6 @@ __marimo__/
 docker/mosquitto/passwd
 docker/mosquitto/data/
 docker/postgres/data/
+
+# Exported bench recordings (real-person motion data; kept local)
+data/bench/
