@@ -73,7 +73,7 @@ docker compose up -d worker
 The real device is `phyphox-iphone-01`, worn by `wearer-01`. Keep the worker in real mode (the step above) and the `fiware` profile up, then start the Phyphox producer as in [guide 4, *Run it*](04-phyphox-live.md#run-it):
 
 ```bash
-docker compose --profile phyphox up -d phyphox-producer
+docker compose --profile phyphox up -d --build phyphox-producer
 ```
 
 `Device:phyphox-iphone-01` turns `online` with the first reading and `Person:wearer-01` follows your movement (`still`, `walking`, `running`). The first prediction comes after 600 samples (24 s at 25 Hz): then `fallScore`, `modelVersion` and `detectorMode=real` appear on the Device. About 3 s after you stop the producer, `deviceState` turns `offline`.
