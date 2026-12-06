@@ -64,7 +64,7 @@ A fall prediction opens an alert in the avatar (<http://127.0.0.1:8090>) and set
 
 ## Inspect it step by step
 
-When a value does not show up, follow the path one hop at a time. Each row assumes the previous one passed. The same requests are in [docs/fiware/requests.http](../fiware/requests.http) for the VS Code REST Client or a JetBrains IDE.
+When a value does not show up, follow the path one hop at a time. Each row assumes the previous one passed. The same requests are in [docs/fiware/requests.http](../fiware/requests.http) for the VS Code REST Client or a JetBrains IDE, and as a Postman collection ([docs/fiware/fall-detection-fiware.postman_collection.json](../fiware/fall-detection-fiware.postman_collection.json)) with a `demo` and a `real` environment beside it.
 
 | Hop | Check | Expected |
 |---|---|---|

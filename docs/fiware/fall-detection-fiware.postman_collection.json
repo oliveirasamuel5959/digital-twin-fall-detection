@@ -1,0 +1,793 @@
+{
+  "info": {
+    "_postman_id": "41be841d-1172-4a3d-8794-7c269cbdde73",
+    "name": "Fall-Detection Digital Twin — FIWARE (spec/08)",
+    "description": "Checks the FIWARE context layer hop by hop: health → IoT Agent → Orion entities → subscriptions → Cygnus history (via Grafana) → avatar alerts.\n\nPick the environment: **Demo** (simulator device demo-esp32-01, wearer sim-wearer) or **Real** (iPhone phyphox-iphone-01, wearer-01). Start the stack with `docker compose --profile fiware up -d`; feed it with the simulator (demo) or the Phyphox producer (real). See docs/guides/07-fiware-context.md.\n\nAll Orion and IoT Agent requests carry the tenant headers fiware-service: falldetection and fiware-servicepath: /. A wrong tenant returns an empty list, not an error.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0 · Health",
+      "item": [
+        {
+          "name": "Orion version",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orion}}/version"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IoT Agent about",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{iota}}/iot/about"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Avatar bridge twin snapshot",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{bridge}}/api/twin"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1 · IoT Agent (provisioning)",
+      "item": [
+        {
+          "name": "Service group",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{iota}}/iot/services"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().services;",
+                  "pm.test(\"apikey falltwin, resource /iot/json\", () => pm.expect(s.some(g => g.apikey === \"falltwin\" && g.resource === \"/iot/json\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "All IoT devices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{iota}}/iot/devices"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().devices;",
+                  "pm.test(\"three IoT devices for this device\", () => pm.expect(d.filter(x => [pm.environment.get(\"device\"), \"wearer-\" + pm.environment.get(\"device\"), \"alert-\" + pm.environment.get(\"device\")].includes(x.device_id)).length).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IoT device → Device entity",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{iota}}/iot/devices/{{device}}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IoT device → Person entity",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{iota}}/iot/devices/wearer-{{device}}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IoT device → FallAlert entity",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{iota}}/iot/devices/alert-{{device}}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 · Orion context (the present)",
+      "item": [
+        {
+          "name": "All entities (keyValues)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orion}}/v2/entities?options=keyValues&limit=100"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Device",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orion}}/v2/entities/urn:ngsi-ld:Device:{{device}}?options=keyValues"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const e = pm.response.json();",
+                  "pm.test(\"is a Device\", () => pm.expect(e.type).to.eql(\"Device\"));",
+                  "pm.test(\"deviceState online/offline\", () => pm.expect([\"online\",\"offline\"]).to.include(e.deviceState));",
+                  "console.log(`state=${e.deviceState} fall=${e.fallDetected} score=${e.fallScore} model=${e.modelVersion} mode=${e.detectorMode}`);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Device (normalized, with metadata)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orion}}/v2/entities/urn:ngsi-ld:Device:{{device}}"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wearer (Person)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orion}}/v2/entities/urn:ngsi-ld:Person:{{wearer}}?options=keyValues"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const e = pm.response.json();",
+                  "pm.test(\"is a Person\", () => pm.expect(e.type).to.eql(\"Person\"));",
+                  "pm.test(\"activity is a known value\", () => pm.expect([\"unknown\",\"still\",\"walking\",\"running\"]).to.include(e.activity));",
+                  "pm.test(\"refDevice points to the device\", () => pm.expect(e.refDevice).to.eql(\"urn:ngsi-ld:Device:\" + pm.environment.get(\"device\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fall alert",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orion}}/v2/entities/urn:ngsi-ld:FallAlert:{{device}}?options=keyValues"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const e = pm.response.json();",
+                  "pm.test(\"is a FallAlert\", () => pm.expect(e.type).to.eql(\"FallAlert\"));",
+                  "pm.test(\"status none/open/acknowledged\", () => pm.expect([\"none\",\"open\",\"acknowledged\"]).to.include(e.status));",
+                  "pm.test(\"an open alert has no acknowledgement time\", () => { if (e.status === \"open\") pm.expect(e.dateAcknowledged).to.be.null; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wearer of this device (q on relationship)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orion}}/v2/entities?type=Person&q=refDevice==urn:ngsi-ld:Device:{{device}}&options=keyValues"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Devices whose latest prediction flags a fall",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orion}}/v2/entities?type=Device&q=fallDetected==true&attrs=fallScore,modelVersion,detectorMode&options=keyValues"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Open fall alerts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orion}}/v2/entities?type=FallAlert&q=status==open&options=keyValues"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Entity types",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orion}}/v2/types"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 · Subscriptions → Cygnus",
+      "item": [
+        {
+          "name": "Subscriptions and delivery status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "fiware-service",
+                "value": "{{service}}"
+              },
+              {
+                "key": "fiware-servicepath",
+                "value": "{{servicePath}}"
+              }
+            ],
+            "url": {
+              "raw": "{{orion}}/v2/subscriptions"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.test(\"three subscriptions\", () => pm.expect(s.length).to.eql(3));",
+                  "s.forEach(x => pm.test(`${x.description}: delivered (200) and not failing`, () => { pm.expect(x.notification.lastSuccessCode).to.eql(200); pm.expect(x.notification.failsCounter || 0).to.eql(0); }));",
+                  "s.forEach(x => console.log(`${x.description}: timesSent=${x.notification.timesSent} lastSuccess=${x.notification.lastSuccess}`));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 · History (Cygnus → PostgreSQL, via Grafana)",
+      "item": [
+        {
+          "name": "Device history (last 30 rows)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{grafana}}/api/ds/query"
+            },
+            "description": "Cygnus history in PostgreSQL, read through Grafana's datasource API (the database has no HTTP API). Set grafanaPassword in the environment (GRAFANA_ADMIN_PASSWORD from .env).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from\": \"now-24h\",\n  \"to\": \"now\",\n  \"queries\": [\n    {\n      \"refId\": \"A\",\n      \"datasource\": {\n        \"type\": \"postgres\",\n        \"uid\": \"digitaltwin-postgres\"\n      },\n      \"rawSql\": \"SELECT to_timestamp(recvtimets::bigint / 1000.0) AS time, attrname, attrvalue FROM falldetection.device WHERE entityid = 'urn:ngsi-ld:Device:{{device}}' ORDER BY recvtimets::bigint DESC LIMIT 30\",\n      \"format\": \"table\"\n    }\n  ]\n}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{grafanaPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const f = pm.response.json().results.A.frames;",
+                  "pm.test(\"query ran without error\", () => pm.expect(pm.response.json().results.A.error).to.be.undefined);",
+                  "const n = f.length ? f[0].data.values[0].length : 0;",
+                  "console.log(`${n} history rows`);",
+                  "pm.test(\"has history rows\", () => pm.expect(n).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wearer activity history",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{grafana}}/api/ds/query"
+            },
+            "description": "Cygnus history in PostgreSQL, read through Grafana's datasource API (the database has no HTTP API). Set grafanaPassword in the environment (GRAFANA_ADMIN_PASSWORD from .env).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from\": \"now-24h\",\n  \"to\": \"now\",\n  \"queries\": [\n    {\n      \"refId\": \"A\",\n      \"datasource\": {\n        \"type\": \"postgres\",\n        \"uid\": \"digitaltwin-postgres\"\n      },\n      \"rawSql\": \"SELECT to_timestamp(recvtimets::bigint / 1000.0) AS time, attrname, attrvalue FROM falldetection.person WHERE entityid = 'urn:ngsi-ld:Person:{{wearer}}' ORDER BY recvtimets::bigint DESC LIMIT 30\",\n      \"format\": \"table\"\n    }\n  ]\n}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{grafanaPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const f = pm.response.json().results.A.frames;",
+                  "pm.test(\"query ran without error\", () => pm.expect(pm.response.json().results.A.error).to.be.undefined);",
+                  "const n = f.length ? f[0].data.values[0].length : 0;",
+                  "console.log(`${n} history rows`);",
+                  "pm.test(\"has history rows\", () => pm.expect(n).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fall alert history",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{grafana}}/api/ds/query"
+            },
+            "description": "Cygnus history in PostgreSQL, read through Grafana's datasource API (the database has no HTTP API). Set grafanaPassword in the environment (GRAFANA_ADMIN_PASSWORD from .env).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from\": \"now-24h\",\n  \"to\": \"now\",\n  \"queries\": [\n    {\n      \"refId\": \"A\",\n      \"datasource\": {\n        \"type\": \"postgres\",\n        \"uid\": \"digitaltwin-postgres\"\n      },\n      \"rawSql\": \"SELECT to_timestamp(recvtimets::bigint / 1000.0) AS time, attrname, attrvalue FROM falldetection.fallalert WHERE entityid = 'urn:ngsi-ld:FallAlert:{{device}}' ORDER BY recvtimets::bigint DESC LIMIT 30\",\n      \"format\": \"table\"\n    }\n  ]\n}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "admin",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{grafanaPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const f = pm.response.json().results.A.frames;",
+                  "pm.test(\"query ran without error\", () => pm.expect(pm.response.json().results.A.error).to.be.undefined);",
+                  "const n = f.length ? f[0].data.values[0].length : 0;",
+                  "console.log(`${n} history rows`);",
+                  "pm.test(\"has history rows\", () => pm.expect(n).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 · Avatar alerts (bridge)",
+      "item": [
+        {
+          "name": "Twin snapshot → save open alert id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{bridge}}/api/twin"
+            },
+            "description": "The bridge follows one device. Run it while a fall alert is open to capture alertId for the next request."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json();",
+                  "console.log(`following=${t.device_id} online=${t.online} activity=${t.activity}`);",
+                  "if (t.alert) { pm.environment.set(\"alertId\", t.alert.id); console.log(\"open alert \" + t.alert.id); }",
+                  "else { console.log(\"no open alert\"); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Acknowledge the alert (same as the avatar button)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{bridge}}/api/alerts/{{alertId}}/ack"
+            },
+            "description": "Then re-run 2 · Orion context → Fall alert: status becomes acknowledged and dateAcknowledged is set."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"alert closed in the twin\", () => pm.expect(pm.response.json().alert).to.be.null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
