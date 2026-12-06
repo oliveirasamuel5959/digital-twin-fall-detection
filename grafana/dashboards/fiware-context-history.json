@@ -76,7 +76,7 @@
           "format": "time_series",
           "rawQuery": true,
           "refId": "A",
-          "rawSql": "SELECT to_timestamp(recvtimets::bigint / 1000.0) AS time, attrvalue AS \"Presence\" FROM falldetection.device WHERE attrname = 'deviceState' AND entityid = 'urn:ngsi-ld:Device:${device}' AND recvtimets::bigint BETWEEN $__unixEpochFrom()::bigint * 1000 AND $__unixEpochTo()::bigint * 1000 ORDER BY 1"
+          "rawSql": "SELECT greatest(to_timestamp(ts / 1000.0), to_timestamp($__unixEpochFrom())) AS time, value AS \"Presence\" FROM ((SELECT recvtimets::bigint AS ts, attrvalue AS value FROM falldetection.device WHERE attrname = 'deviceState' AND entityid = 'urn:ngsi-ld:Device:${device}' AND recvtimets::bigint < $__unixEpochFrom()::bigint * 1000 ORDER BY recvtimets::bigint DESC LIMIT 1) UNION ALL (SELECT recvtimets::bigint, attrvalue FROM falldetection.device WHERE attrname = 'deviceState' AND entityid = 'urn:ngsi-ld:Device:${device}' AND recvtimets::bigint BETWEEN $__unixEpochFrom()::bigint * 1000 AND $__unixEpochTo()::bigint * 1000)) s ORDER BY ts"
         }
       ]
     },
@@ -108,7 +108,7 @@
           "format": "time_series",
           "rawQuery": true,
           "refId": "A",
-          "rawSql": "SELECT to_timestamp(recvtimets::bigint / 1000.0) AS time, attrvalue AS \"Activity\" FROM falldetection.person WHERE attrname = 'activity' AND entityid = 'urn:ngsi-ld:Person:${wearer}' AND recvtimets::bigint BETWEEN $__unixEpochFrom()::bigint * 1000 AND $__unixEpochTo()::bigint * 1000 ORDER BY 1"
+          "rawSql": "SELECT greatest(to_timestamp(ts / 1000.0), to_timestamp($__unixEpochFrom())) AS time, value AS \"Activity\" FROM ((SELECT recvtimets::bigint AS ts, attrvalue AS value FROM falldetection.person WHERE attrname = 'activity' AND entityid = 'urn:ngsi-ld:Person:${wearer}' AND recvtimets::bigint < $__unixEpochFrom()::bigint * 1000 ORDER BY recvtimets::bigint DESC LIMIT 1) UNION ALL (SELECT recvtimets::bigint, attrvalue FROM falldetection.person WHERE attrname = 'activity' AND entityid = 'urn:ngsi-ld:Person:${wearer}' AND recvtimets::bigint BETWEEN $__unixEpochFrom()::bigint * 1000 AND $__unixEpochTo()::bigint * 1000)) s ORDER BY ts"
         }
       ]
     },

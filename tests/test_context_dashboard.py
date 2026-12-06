@@ -24,3 +24,14 @@ def test_context_dashboard_reads_only_the_cygnus_schema() -> None:
         assert "telemetry_sample" not in sql
         assert "FROM prediction" not in sql
     assert {p["datasource"]["uid"] for p in panels} == {"digitaltwin-postgres"}
+
+
+def test_state_timelines_carry_the_state_from_before_the_range() -> None:
+    # Cygnus records presence and activity only when they change, so a range that starts after
+    # the last change has no rows unless the panel also reads the latest row before it.
+    panels = {p["title"]: p for p in load("fiware-context-history.json")["panels"]}
+    for title in ("When was the device online?", "What was the wearer doing?"):
+        sql = panels[title]["targets"][0]["rawSql"]
+        assert "< $__unixEpochFrom()::bigint * 1000" in sql
+        assert "LIMIT 1" in sql
+        assert "greatest(" in sql
