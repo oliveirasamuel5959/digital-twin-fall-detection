@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
+
 from digitaltwin.bridge.activity import ActivityThresholds
-from digitaltwin.context.app import ContextService
+from digitaltwin.context.app import ContextService, serve
 from digitaltwin.context.config import ContextDevice
 from digitaltwin.context.state import ContextState
 from digitaltwin.schemas.alert import FallAlertEvent
@@ -144,3 +148,80 @@ def test_resync_republishes_the_full_state() -> None:
         ("/json/falltwin/dev-1/attrs", {"s": "online"}),
         ("/json/falltwin/wearer-dev-1/attrs", {"a": "unknown"}),
     ]
+
+
+class FakeMessage:
+    def __init__(self, topic: str, payload: bytes) -> None:
+        self.topic = topic
+        self.payload = payload
+
+
+class FakeClient:
+    def __init__(self, messages: list[FakeMessage], *, fail_publish_after: int | None = None):
+        self.events: list[tuple] = []
+        self._messages = messages
+        self._fail_after = fail_publish_after
+        self._published = 0
+        self.messages = self._iterate()
+
+    async def _iterate(self):
+        for message in self._messages:
+            yield message
+        await asyncio.sleep(3600)  # stay connected, like a real broker session
+
+    async def publish(self, topic: str, payload: str, qos: int = 0) -> None:
+        if self._fail_after is not None and self._published >= self._fail_after:
+            raise RuntimeError("publish failed")
+        self._published += 1
+        self.events.append(("publish", topic, payload))
+
+    async def subscribe(self, topic: str, qos: int = 0) -> None:
+        self.events.append(("subscribe", topic))
+
+
+async def test_serve_publishes_resync_before_subscribing_then_messages() -> None:
+    service = make_service()
+    service.on_message("fall/v1/devices/dev-1/telemetry", telemetry(0))
+    client = FakeClient([FakeMessage("fall/v1/devices/dev-1/inference", inference())])
+    task = asyncio.create_task(serve(service, client))
+    await asyncio.sleep(0.05)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    kinds = [e[0] for e in client.events]
+    assert kinds[:2] == ["publish", "publish"]
+    assert "subscribe" in kinds and kinds.index("subscribe") == 2
+    last = client.events[-1]
+    assert last[0] == "publish" and json.loads(last[2])["f"] is True
+
+
+async def test_serve_raises_when_the_ticker_publish_fails(monkeypatch) -> None:
+    monkeypatch.setattr("digitaltwin.context.app.TICK_S", 0.01)
+    clock = FakeClock()
+    service = make_service(clock)
+    service.on_message("fall/v1/devices/dev-1/telemetry", telemetry(0))
+    clock.now = 5.0  # the next tick has an offline measure to publish
+    client = FakeClient([], fail_publish_after=2)  # resync (2 measures) succeeds
+    with pytest.raises(BaseException) as info:  # noqa: PT011
+        await asyncio.wait_for(serve(service, client), timeout=2)
+    assert not isinstance(info.value, asyncio.TimeoutError)
+
+
+def test_handler_failure_is_logged_and_dropped(monkeypatch, caplog) -> None:
+    service = make_service()
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(service._state, "on_telemetry", boom)
+    with caplog.at_level("ERROR"):
+        assert service.on_message("fall/v1/devices/dev-1/telemetry", telemetry(0)) == []
+    assert "boom" in caplog.text
+
+
+def test_unknown_device_is_logged_once(caplog) -> None:
+    service = make_service()
+    with caplog.at_level("INFO"):
+        service.on_message("fall/v1/devices/other/telemetry", telemetry(0, "other"))
+        service.on_message("fall/v1/devices/other/telemetry", telemetry(1, "other"))
+    assert caplog.text.count("not in the context device map") == 1

@@ -7,7 +7,6 @@ to ``/json/<apikey>/<iot device id>/attrs``, which IoT Agent JSON turns into Ori
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import time
@@ -73,6 +72,9 @@ class ContextService:
         except (ValueError, ValidationError) as exc:
             logger.warning("rejected message on %s: %s", topic, exc)
             return []
+        except Exception:  # one bad message must not take the service down
+            logger.exception("failed to handle message on %s; dropped", topic)
+            return []
         return self._outgoing(updates)
 
     def tick(self) -> Outgoing:
@@ -113,6 +115,25 @@ async def _tick_loop(service: ContextService, client: Client) -> None:
         await _publish(client, service.tick())
 
 
+async def _receive_loop(service: ContextService, client: Client) -> None:
+    async for message in client.messages:
+        await _publish(client, service.on_message(str(message.topic), message.payload))
+
+
+async def serve(service: ContextService, client: Client) -> None:
+    """One connection: resync, subscribe, then receive and tick together.
+
+    The receiver and the ticker share a TaskGroup, so a failure in either ends the connection.
+    """
+    await _publish(client, service.resync())
+    for topic in SUBSCRIPTIONS:
+        await client.subscribe(topic, qos=1)
+    logger.info("subscribed to %s", ", ".join(SUBSCRIPTIONS))
+    async with asyncio.TaskGroup() as group:
+        group.create_task(_tick_loop(service, client))
+        group.create_task(_receive_loop(service, client))
+
+
 async def run(service: ContextService, settings: Settings) -> None:
     while True:
         try:
@@ -122,23 +143,21 @@ async def run(service: ContextService, settings: Settings) -> None:
                 username=settings.context_mqtt_username or None,
                 password=settings.context_mqtt_password or None,
             ) as client:
-                await _publish(client, service.resync())
-                for topic in SUBSCRIPTIONS:
-                    await client.subscribe(topic, qos=1)
-                logger.info("subscribed to %s", ", ".join(SUBSCRIPTIONS))
-                ticker = asyncio.create_task(_tick_loop(service, client))
-                try:
-                    async for message in client.messages:
-                        await _publish(
-                            client, service.on_message(str(message.topic), message.payload)
-                        )
-                finally:
-                    ticker.cancel()
-                    with contextlib.suppress(asyncio.CancelledError, MqttError):
-                        await ticker
+                await serve(service, client)
         except (MqttError, OSError) as exc:
             logger.warning("MQTT connection lost (%s); reconnecting in %ds", exc, RECONNECT_DELAY_S)
-            await asyncio.sleep(RECONNECT_DELAY_S)
+        except Exception:
+            logger.exception("context service failed; reconnecting in %ds", RECONNECT_DELAY_S)
+        except BaseExceptionGroup as group:
+            # TaskGroup wraps child failures; let cancellation and exits propagate.
+            if group.subgroup(lambda e: not isinstance(e, Exception)) is not None:
+                raise
+            logger.error(
+                "context service failed: %r; reconnecting in %ds", group, RECONNECT_DELAY_S
+            )
+        # Whatever failed, the next connection starts with resync(), which resets the
+        # ChangeTracker: measures marked "sent" but never published are republished.
+        await asyncio.sleep(RECONNECT_DELAY_S)
 
 
 def build_service(settings: Settings) -> ContextService:
