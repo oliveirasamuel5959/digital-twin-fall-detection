@@ -28,11 +28,13 @@ Raw telemetry never enters Orion. It stays in `telemetry_sample` (spec/02).
 | `mongo-db` | `mongo:6.0` | Orion's and the IoT Agent's store | none |
 | `orion` | `quay.io/fiware/orion:4.1.0` | Context broker, NGSI-v2 | `127.0.0.1:1026` |
 | `iot-agent` | `quay.io/fiware/iotagent-json:3.7.0` | MQTT `/json/…` → Orion; MQTT identity `iotagent` | `127.0.0.1:4041` (north/admin) |
-| `cygnus` | `quay.io/fiware/cygnus-ngsi:3.11.0` | Orion notifications → PostgreSQL sink, port 5054 (admin 5084) | none |
-| `fiware-provision` | small script image | One-shot: service group, devices, subscriptions | n/a |
+| `cygnus` | `quay.io/fiware/cygnus-ngsi:3.11.0` | Orion notifications → PostgreSQL sink, notify port 5055 (admin API 5080) | none |
+| `fiware-provision` | this repo's image | One-shot `digitaltwin-fiware-provision`: service group, devices, initial entities, subscriptions | n/a |
 | `context` | this repo's image | `digitaltwin-context` | none |
 
-Images are pinned by tag. Health checks: Orion `GET /version`, IoT Agent `GET /iot/about`, Cygnus admin `GET :5084/v1/version`. `fiware-provision` runs after those three are healthy, and `context` runs after `fiware-provision` completes.
+Images are pinned by tag. `mongo-db` has a health check; `fiware-provision` waits (up to 180 s) for Orion `GET /version` and the IoT Agent `GET /iot/about` before provisioning, and `context` starts after it completes. The Orion and IoT Agent images ship health checks of their own. The IoT Agent runs with `IOTA_AMQP_DISABLED=true`: MQTT is its only transport, and the unused AMQP binding otherwise retries `localhost:5672` and logs errors forever.
+
+`fiware-provision` and `context` are built from this repository, so after a code change rebuild them with `docker compose --profile fiware build`.
 
 ## Tenant
 
@@ -83,7 +85,7 @@ Telemetry from a device that is not listed is ignored by the context service and
 
 ## IoT Agent provisioning
 
-One service group: `apikey` = `FIWARE_APIKEY` (from `.env`), `resource: /iot/json`, `cbroker: http://orion:1026`, tenant as above. The apikey only routes messages; it does not authenticate them (Aula 06). For each configured device, three IoT Agent devices are provisioned, one per entity:
+One service group: `apikey` = `falltwin` (`Settings.fiware_apikey`; the Mosquitto ACL hard-codes it), `resource: /iot/json`, `entity_type: Thing`, tenant as above. The group has no `cbroker`: the IoT Agent reaches Orion through `IOTA_CB_HOST=orion`. The apikey only routes messages; it does not authenticate them (Aula 06). For each configured device, three IoT Agent devices are provisioned, one per entity, **each carrying the apikey**: IoT Agent JSON 3.7 matches a measure to a device by `device_id` and apikey, and a device provisioned without it never receives its measures (stray `Thing` entities appear in Orion instead).
 
 | IoT device id | Entity | Measures (object_id → attribute) | Static attributes |
 | --- | --- | --- | --- |
@@ -91,7 +93,11 @@ One service group: `apikey` = `FIWARE_APIKEY` (from `.env`), `resource: /iot/jso
 | `wearer-<device_id>` | `Person` | `a`→`activity` | `refDevice` |
 | `alert-<device_id>` | `FallAlert` | `i`→`alertId`, `st`→`status`, `oi`→`dateIssued`, `ak`→`dateAcknowledged`, `n`→`predictionCount`, `pk`→`peakScore` | `refDevice`, `refPerson` |
 
-Numbers and booleans are sent as JSON numbers and booleans, never as quoted strings (Aula 06, pitfall 3). The provisioner then sends one initial measure per entity: `deviceState=offline`, `activity=unknown`, `status=none`. This makes the entities exist before any traffic (Aula 06: provisioning alone does not create the entity). Provisioning is idempotent: a 409 counts as success.
+Numbers and booleans are sent as JSON numbers and booleans, never as quoted strings (Aula 06, pitfall 3). Every provisioned attribute carries `skipValue: "__never-skip__"`. IoT Agent JSON 3.7 defaults `skipValue` to `null` and silently drops any measure equal to it, so without this a `null` measure (`ak` for a newly opened alert) would never clear the previous alert's `dateAcknowledged`. DateTimes are sent with millisecond precision, because Orion 4.1.0 rejects microseconds.
+
+The provisioner then creates the three entities in Orion directly (`POST /v2/entities`) with their before-any-traffic values: `deviceState=offline`, `activity=unknown`, `status=none`, `predictionCount=0`, the rest `null`. This makes the entities exist before any traffic (Aula 06: provisioning alone does not create the entity). Provisioning is idempotent: a 409 from the IoT Agent counts as success, so does a 422 from Orion when it says the entity already exists, and a subscription whose description already exists is skipped. Devices are posted one per request, because a batch with one existing id is rejected whole.
+
+Provisioning never updates an IoT device that already exists. After changing provisioned attributes, delete the IoT devices (or the `mongo_data` volume) and run `fiware-provision` again.
 
 ## Context service (`digitaltwin-context`)
 
@@ -102,7 +108,7 @@ Read-only consumer of `fall/v1/devices/+/{telemetry,inference,alert}` with the M
 - **latest prediction**: the fields of the most recent `InferenceResult`;
 - **latest alert**: the most recent `FallAlertEvent`.
 
-It publishes to `/json/<apikey>/<iot device id>/attrs` at QoS 1 **only the measures whose value changed** since the last publish to that IoT device. There is no heartbeat. Each prediction publishes `p` (and the other prediction fields that changed). The activity is published when the estimate's class changes. Invalid inbound payloads are logged and dropped, as in the worker. Context state is in memory. On startup the service publishes the full current values once it has them, so Orion converges after a restart.
+It publishes to `/json/<apikey>/<iot device id>/attrs` at QoS 1 **only the measures whose value changed** since the last publish to that IoT device. There is no heartbeat. Each prediction publishes `p` (and the other prediction fields that changed). The activity is published when the estimate's class changes. Invalid inbound payloads are logged and dropped, as in the worker. Context state is in memory. On every connection the service first publishes the full current values (a resync), then runs its receive loop and its offline ticker together in one task group. Any failure in either (lost connection, failed publish) is logged, and the service reconnects and resyncs, so Orion converges after a restart or an outage.
 
 ## Bridge change: alert announcements
 
@@ -122,14 +128,16 @@ The alert logic (spec/07) does not change. A failed publish is logged and does n
 | User | Read | Write |
 | --- | --- | --- |
 | `bridge` | (unchanged) | `fall/v1/devices/+/alert` |
-| `context` | `fall/v1/devices/+/telemetry`, `…/inference`, `…/alert` | `/json/<apikey>/+/attrs` |
-| `iotagent` | `/json/+/+/attrs`, `/json/+/+/cmdexe` | `/+/+/cmd` |
+| `context` | `fall/v1/devices/+/telemetry`, `…/inference`, `…/alert` | `/json/falltwin/+/attrs` |
+| `iotagent` | `/#` | `/#` |
 
 `scripts/gen-mosquitto-auth.sh` creates the two new accounts.
 
+`iotagent` reads and writes the whole `/…` tree. The IoT Agent subscribes to many topic forms (with and without the `json` prefix, `attrs`, `cmdexe`, configuration topics), and all of them start with `/`, never with `fall/`, so the account still cannot touch the twin's topics. This is broader than a per-topic list and is a development-security trade-off: the IoT Agent's account could publish measures for any apikey. To watch alert topics with `mosquitto_sub`, use an account that may read them (for example `-p 1883 -u context`), not the anonymous loopback listener on 1884.
+
 ## Subscriptions → Cygnus
 
-`fiware-provision` creates three subscriptions, one per type, each with `idPattern: ".*"`. Each notifies `http://cygnus:5054/notify` (service name, never `localhost`) with `attrsFormat: normalized` and `throttling: 1`. `condition.attrs` and `notification.attrs` both list only the type's measured attributes:
+`fiware-provision` creates three subscriptions, one per type, each with `idPattern: ".*"`. Each notifies `http://cygnus:5055/notify` (service name, never `localhost`) with `attrsFormat: normalized` and **no throttling**: Orion discards (does not delay) changes inside the throttling interval, so a quick activity change would leave a stale value in the history. `condition.attrs` and `notification.attrs` both list only the type's measured attributes. The `Device history` subscription also sets `onlyChangedAttrs: true`; `Person` and `FallAlert` notifications carry all their listed attributes (the dashboard pivots the alert rows of one notification into one table row):
 
 | Subscription | Type | Attributes |
 | --- | --- | --- |
@@ -137,26 +145,29 @@ The alert logic (spec/07) does not change. A failed publish is logged and does n
 | `Wearer activity history` | `Person` | `activity` |
 | `Fall alert history` | `FallAlert` | `alertId`, `status`, `dateIssued`, `dateAcknowledged`, `predictionCount`, `peakScore` |
 
-Orion notifies only when a value changes, so an unchanged measure adds no row. Expected volume per device at 25 Hz in real mode: one prediction every 4 s. That means up to about 900 Device notifications an hour, each with only its changed attributes, plus a few rows for activity and alerts. Orion has no notification queue, so a notification sent while Cygnus is down is lost. The tables are a context history, not the system of record.
+Orion notifies only when a value changes, so an unchanged measure adds no row. Expected volume per device at 25 Hz in real mode: one prediction every 4 s. That means up to about 900 Device notifications an hour; with `onlyChangedAttrs` each writes only its changed attributes, usually one or two rows (`fallScore`, sometimes `fallDetected`) instead of five, so about 900–1,800 Device rows an hour, plus a few rows for presence, activity and alerts. A demo run measured about one or two Device rows per prediction plus the presence changes. Orion has no notification queue, so a notification sent while Cygnus is down is lost. The tables are a context history, not the system of record.
 
 ## Cygnus → PostgreSQL
 
 - PostgreSQL sink: `CYGNUS_POSTGRESQL_HOST=postgres`, `…_DATABASE=${POSTGRES_DB}`, `…_USER=cygnus`, `…_PASS=${CYGNUS_DB_PASSWORD}`, `…_DATA_MODEL=dm-by-entity-type`, `…_ATTR_PERSISTENCE=row`, `…_ENABLE_LOWERCASE=true`, `…_ENABLE_ENCODING=false`.
-- Schema `falldetection` (= tenant). Tables `device`, `person` and `fallalert` (one per type). Row columns: `recvtimets`, `recvtime`, `fiwareservicepath`, `entityid`, `entitytype`, `attrname`, `attrtype`, `attrvalue`, `attrmd`, with values stored as text.
-- `grafana-db-setup` runs **without** the profile. It creates the `cygnus` login role and the schema `falldetection` owned by it, and it grants `grafana_reader` `USAGE` on the schema plus `ALTER DEFAULT PRIVILEGES FOR ROLE cygnus IN SCHEMA falldetection GRANT SELECT ON TABLES`. Grafana therefore reads Cygnus's tables without seeing anything else of theirs. With the profile off, the schema is just empty. `cygnus` gets no access to the runtime tables.
+- Schema `falldetection` (= tenant). Tables `device`, `person` and `fallalert` (one per type). Row columns: `recvtimets`, `recvtime`, `fiwareservicepath`, `entityid`, `entitytype`, `attrname`, `attrtype`, `attrvalue`, `attrmd`, all of type `text`. A `null` attribute value is stored as the text `'null'`.
+- Cygnus also creates `falldetection.digitaltwin_error_log`, its own error log. A few `relation … does not exist` rows there from the first insert into each table are normal: Cygnus tries the insert, then creates the table.
+- `grafana-db-setup` runs **without** the profile. It creates the `cygnus` login role and the schema `falldetection` owned by it, and it grants `grafana_reader` `USAGE` on the schema plus `ALTER DEFAULT PRIVILEGES FOR ROLE cygnus IN SCHEMA falldetection GRANT SELECT ON TABLES`. Grafana therefore reads Cygnus's tables without seeing anything else of theirs. With the profile off, the schema is just empty. `cygnus` gets no access to the runtime tables. The schema must stay pre-created: `cygnus` has no `CREATE` on the database, so a `CREATE SCHEMA` run as `cygnus` would fail.
 
-### To verify during implementation
+### Verified on the pinned images
 
-These come from Cygnus documentation for `master`, not from the 3.11.0 image. Confirm each on the pinned image and update this spec:
+Checked live on `cygnus-ngsi:3.11.0`, `orion:4.1.0` and `iotagent-json:3.7.0`:
 
-1. The PostgreSQL sink's notification port (5054) and admin port when it is the only sink enabled.
-2. The table name with `dm-by-entity-type` + lowercase at service path `/` (expected `device`, not `x002fxffffdevice` or `_device`).
-3. The column types (expected text) and whether `recvtimets` needs `::bigint`.
-4. Whether Cygnus runs `CREATE SCHEMA IF NOT EXISTS`, which in PostgreSQL needs `CREATE` on the database even when the schema exists. If it does, grant it to `cygnus` and record why.
+1. **Ports.** With PostgreSQL as the only sink, Cygnus takes notifications on `5055` (`http://cygnus:5055/notify`) and serves its admin API on `5080` (`GET :5080/v1/version`), not 5054/5084 as the `master` documentation says.
+2. **Table names.** `dm-by-entity-type` with lowercase at service path `/` gives `falldetection.device`, `.person` and `.fallalert`, with no prefix.
+3. **Column types.** All nine columns are `text`. Queries need `recvtimets::bigint` for time and an explicit cast for numbers; `null` values arrive as the text `'null'`.
+4. **`CREATE ON DATABASE`.** Not needed. The schema always exists (created by `grafana-db-setup`), and Cygnus writes into it without creating it.
+5. **`"ak": null`.** Accepted by the IoT Agent, but dropped silently unless the attribute's `skipValue` is something other than `null` (see *IoT Agent provisioning*). With `__never-skip__` it reaches Orion and clears `dateAcknowledged`.
+6. **IoT devices need the apikey**, and Orion rejects DateTimes with microseconds (both under *IoT Agent provisioning*).
 
 ## Grafana: "Fall Detection — Context History (FIWARE)"
 
-A new provisioned dashboard on the existing PostgreSQL datasource, with a device variable over `falldetection.device.entityid`. The existing *Fall Detection Observability* dashboard is unchanged.
+A new provisioned dashboard on the existing PostgreSQL datasource (`grafana/dashboards/fiware-context-history.json`, uid `fall-detection-fiware-context`), with a `device` variable over `falldetection.device.entityid` and a `wearer` variable over `falldetection.person.entityid`. The existing *Fall Detection Observability* dashboard is unchanged.
 
 | Question | Panel | Source |
 | --- | --- | --- |
@@ -166,12 +177,13 @@ A new provisioned dashboard on the existing PostgreSQL datasource, with a device
 | Is there an open alert now? | Stat | latest `fallalert` `status` per entity |
 | Which alerts happened? | Table | `fallalert` rows pivoted per `alertId`: issued, acknowledged, count, peak |
 
-Time is `to_timestamp(recvtimets::bigint / 1000.0)`; numbers need an explicit cast (Aula 07: without it, *Data is missing a number field*).
+Time is `to_timestamp(recvtimets::bigint / 1000.0)`; numbers need an explicit cast (Aula 07: without it, *Data is missing a number field*). Panels filter time with `recvtimets::bigint BETWEEN $__unixEpochFrom()::bigint * 1000 AND $__unixEpochTo()::bigint * 1000`, because Grafana's `$__timeFilter()` macro breaks on the nested parentheses of the cast expression.
 
 ## Running
 
 ```bash
 ./scripts/gen-mosquitto-auth.sh                 # adds the context and iotagent accounts
+docker compose restart mosquitto               # load the new password file
 docker compose --profile fiware up -d --build   # provisioning runs once, then context starts
 curl -s 'http://127.0.0.1:1026/v2/entities?options=keyValues' \
   -H 'fiware-service: falldetection' -H 'fiware-servicepath: /'
@@ -194,5 +206,6 @@ A request collection with the class-style steps (entities, IoT Agent devices, su
 
 - Orion and Cygnus have no delivery queue, so history rows can be lost while Cygnus is down. Telemetry and predictions are not affected.
 - Fall alerts reach Orion only for the device the bridge follows.
-- Development security only: plaintext MQTT and HTTP on loopback, the apikey routes and does not authenticate, and no PEP proxy (Aula 10).
+- The alert topic is retained, and bridge alerts are not persisted. If the bridge restarts while an alert is open, Orion keeps `status=open` until the next alert or acknowledgement for that device.
+- Development security only: plaintext MQTT and HTTP on loopback, the apikey routes and does not authenticate, the `iotagent` broker account may read and write all of `/#`, and no PEP proxy (Aula 10).
 - No retention policy for the `falldetection` tables.

@@ -22,7 +22,7 @@ Edit `.env` in your editor and replace every `replace-with-…` placeholder, at 
 scripts/gen-mosquitto-auth.sh
 ```
 
-This runs `mosquitto_passwd` in the `eclipse-mosquitto:2` image and writes `docker/mosquitto/passwd` (git-ignored) with four accounts: `worker`, `demo-esp32-01`, `phyphox-iphone-01` and `bridge`. It **overwrites** the file each time. Run it again whenever you change MQTT credentials in `.env`, then `docker compose restart mosquitto`.
+This runs `mosquitto_passwd` in the `eclipse-mosquitto:2` image and writes `docker/mosquitto/passwd` (git-ignored) with six accounts: `worker`, `demo-esp32-01`, `phyphox-iphone-01`, `bridge`, and `context` and `iotagent` for the FIWARE profile ([guide 7](07-fiware-context.md)). It **overwrites** the file each time. Run it again whenever you change MQTT credentials in `.env`, then `docker compose restart mosquitto`.
 
 ## 3. Start the stack
 
@@ -39,12 +39,13 @@ docker compose logs -f worker      # expect "subscribed to fall/v1/devices/+/tel
 | `mosquitto` | MQTT broker; password and ACL authentication on port 1883 | `up` |
 | `postgres` | PostgreSQL 16 | `up` |
 | `migrate` | One-shot `alembic upgrade head` | `up` |
-| `grafana-db-setup` | One-shot: creates the read-only `grafana_reader` role | `up` |
+| `grafana-db-setup` | One-shot: creates the read-only `grafana_reader` role, and the `cygnus` role with its `falldetection` schema | `up` |
 | `worker` | `digitaltwin-worker` | `up` |
 | `grafana` | Grafana 11.6 bound to `127.0.0.1:3000`, datasource and dashboard provisioned | `up` |
 | `bridge` | `digitaltwin-bridge`: the avatar UI and its API on `127.0.0.1:8090` | `up` |
 | `simulator` | `digitaltwin-simulate`: a finite run, then exits | `--profile simulator` |
 | `phyphox-producer` | `digitaltwin-phyphox`: polls the phone until stopped | `--profile phyphox` |
+| `mongo-db`, `orion`, `iot-agent`, `cygnus`, `fiware-provision`, `context` | FIWARE context layer ([guide 7](07-fiware-context.md)) | `--profile fiware` |
 
 Then open:
 

@@ -54,3 +54,6 @@ the consumer was down.
   filter on `entityid`.
 - The context only covers what the bridge sees for fall alerts. The bridge follows one device, so
   only that device's alerts reach Orion.
+- The IoT Agent's quirks are part of the cost of going through it: each IoT device must be
+  provisioned with the apikey, and each attribute needs a non-null `skipValue` so a `null` measure
+  can clear it (spec/08, *IoT Agent provisioning*).
