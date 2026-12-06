@@ -9,6 +9,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID, uuid4
 
+from digitaltwin.schemas._common import SUPPORTED_SCHEMA_VERSION
+from digitaltwin.schemas.alert import FallAlertEvent
 from digitaltwin.schemas.inference import DetectorMode, InferenceResult
 
 
@@ -23,6 +25,22 @@ class FallAlert:
     mode: DetectorMode
     last_window_end_seq: int
     acknowledged_at: datetime | None = None
+
+
+def alert_event(alert: FallAlert, *, changed_at: datetime) -> FallAlertEvent:
+    """The announcement of an alert's current state (spec/08)."""
+    return FallAlertEvent(
+        schema_version=SUPPORTED_SCHEMA_VERSION,
+        alert_id=alert.id,
+        device_id=alert.device_id,
+        status="open" if alert.acknowledged_at is None else "acknowledged",
+        opened_at=alert.opened_at,
+        acknowledged_at=alert.acknowledged_at,
+        prediction_count=len(alert.prediction_ids),
+        peak_score=alert.peak_score,
+        mode=alert.mode,
+        changed_at=changed_at,
+    )
 
 
 class AlertBook:

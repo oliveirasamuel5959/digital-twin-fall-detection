@@ -3,12 +3,12 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 
 from digitaltwin.bridge.activity import ActivityThresholds
-from digitaltwin.bridge.app import TwinHub, create_app, sse_events
+from digitaltwin.bridge.app import TwinHub, create_app, publish_alert_events, sse_events
 from digitaltwin.bridge.twin import Twin
 from digitaltwin.config import Settings
 from digitaltwin.schemas.inference import InferenceResult
@@ -144,3 +144,60 @@ def test_ack_endpoint_closes_the_alert() -> None:
         assert response.json()["alert"] is None
         assert client.post(f"/api/alerts/{alert_id}/ack").status_code == 200  # idempotent
         assert client.post(f"/api/alerts/{uuid4()}/ack").status_code == 404
+
+
+class FakeMqtt:
+    def __init__(self) -> None:
+        self.published: list[tuple[str, dict, int, bool]] = []
+
+    async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+        self.published.append((topic, json.loads(payload), qos, retain))
+
+
+def test_alert_changes_are_remembered_latest_per_device() -> None:
+    hub = make_hub()
+    assert hub.latest_alert_events() == []
+    hub.on_message("fall/v1/devices/dev-1/telemetry", telemetry_payload(0))
+    hub.on_message("fall/v1/devices/dev-1/inference", fall_payload())
+    [opened] = hub.latest_alert_events()
+    assert (opened.status, opened.prediction_count) == ("open", 1)
+    hub.on_message("fall/v1/devices/dev-1/inference", fall_payload())
+    [extended] = hub.latest_alert_events()
+    assert extended.prediction_count == 2
+    hub.acknowledge(extended.alert_id)
+    [acked] = hub.latest_alert_events()
+    assert acked.status == "acknowledged"
+    assert acked.acknowledged_at == T0
+
+
+def test_repeated_ack_is_not_reannounced() -> None:
+    hub = make_hub()
+    hub.on_message("fall/v1/devices/dev-1/telemetry", telemetry_payload(0))
+    hub.on_message("fall/v1/devices/dev-1/inference", fall_payload())
+    alert_id = hub.latest_alert_events()[0].alert_id
+    hub.acknowledge(alert_id)
+    [first] = hub.latest_alert_events()
+    hub.acknowledge(alert_id)
+    assert hub.latest_alert_events()[0] is first
+
+
+async def test_alert_publisher_sends_retained_qos1_latest_state() -> None:
+    hub = make_hub()
+    client = FakeMqtt()
+    task = asyncio.create_task(publish_alert_events(hub, client))
+    hub.on_message("fall/v1/devices/dev-1/telemetry", telemetry_payload(0))
+    hub.on_message("fall/v1/devices/dev-1/inference", fall_payload())
+    await asyncio.sleep(0.01)
+    topic, payload, qos, retain = client.published[-1]
+    assert (topic, payload["status"], qos, retain) == (
+        "fall/v1/devices/dev-1/alert",
+        "open",
+        1,
+        True,
+    )
+    count = len(client.published)
+    hub.acknowledge(UUID(payload["alert_id"]))
+    await asyncio.sleep(0.01)
+    assert len(client.published) == count + 1
+    assert client.published[-1][1]["status"] == "acknowledged"
+    task.cancel()

@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from digitaltwin.bridge.alerts import AlertBook
+from digitaltwin.bridge.alerts import AlertBook, alert_event
 from digitaltwin.schemas.inference import InferenceResult
 
 T0 = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
@@ -112,3 +112,26 @@ def test_a_new_boot_is_never_the_same_fall() -> None:
     book.on_prediction(prediction(0, label=True))
     book.acknowledge(book.current.id, at=T0)
     assert book.on_prediction(prediction(0, label=True, boot=uuid4())) is True
+
+
+def test_alert_event_reflects_an_open_alert() -> None:
+    book = AlertBook()
+    first = prediction(0, label=True, score=0.8)
+    book.on_prediction(first)
+    event = alert_event(book.current, changed_at=T0)
+    assert event.status == "open"
+    assert event.alert_id == book.current.id
+    assert event.prediction_count == 1
+    assert event.peak_score == 0.8
+    assert event.acknowledged_at is None
+    assert event.opened_at == first.window_end_utc
+
+
+def test_alert_event_reflects_an_acknowledged_alert() -> None:
+    book = AlertBook()
+    book.on_prediction(prediction(0, label=True))
+    at = T0 + timedelta(minutes=1)
+    closed = book.acknowledge(book.current.id, at=at)
+    event = alert_event(closed, changed_at=at)
+    assert event.status == "acknowledged"
+    assert event.acknowledged_at == at

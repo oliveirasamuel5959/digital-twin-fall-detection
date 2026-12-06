@@ -72,6 +72,11 @@ class Twin:
     def acknowledge(self, alert_id: UUID, *, at: datetime) -> FallAlert:
         return self._alerts.acknowledge(alert_id, at=at)
 
+    @property
+    def alert(self) -> FallAlert | None:
+        """The open fall alert of the followed device, if any."""
+        return self._alerts.current
+
     def snapshot(self) -> dict[str, Any]:
         alert = self._alerts.current
         return {

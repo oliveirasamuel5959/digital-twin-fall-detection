@@ -1,4 +1,6 @@
-"""Avatar bridge: subscribes to telemetry and inference over MQTT and pushes twin state (spec/07).
+"""Avatar bridge: MQTT in (telemetry, inference), twin state out, alert announcements out.
+
+Specs: spec/07 (avatar), spec/08 (alert announcements).
 
 Browsers get one Server-Sent Events stream of whole snapshots (``GET /api/events``) and acknowledge
 fall alerts with ``POST /api/alerts/{id}/ack``. The built frontend is served from ``/``.
@@ -24,11 +26,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from digitaltwin.bridge.activity import ActivityThresholds
+from digitaltwin.bridge.alerts import FallAlert, alert_event
 from digitaltwin.bridge.twin import Twin
 from digitaltwin.config import Settings
-from digitaltwin.ingest import validate_telemetry_message
-from digitaltwin.schemas.inference import InferenceResult
-from digitaltwin.topics import INFERENCE_TOPIC, TELEMETRY_TOPIC, parse_inference_topic
+from digitaltwin.ingest import validate_inference_message, validate_telemetry_message
+from digitaltwin.schemas.alert import FallAlertEvent
+from digitaltwin.topics import INFERENCE_TOPIC, TELEMETRY_TOPIC, alert_topic
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +60,8 @@ class TwinHub:
         self._clock = clock
         self._wallclock = wallclock
         self._subscribers: set[asyncio.Queue[Snapshot]] = set()
+        self._alert_events: dict[str, FallAlertEvent] = {}
+        self._alert_change = asyncio.Event()
 
     def subscribe(self) -> asyncio.Queue[Snapshot]:
         queue: asyncio.Queue[Snapshot] = asyncio.Queue(maxsize=1)
@@ -68,17 +73,21 @@ class TwinHub:
         self._subscribers.discard(queue)
 
     def on_message(self, topic: str, payload: bytes | str) -> None:
+        alert_changed = False
         try:
             if topic.endswith("/telemetry"):
                 sample = validate_telemetry_message(topic, payload)
                 changed = self.twin.on_telemetry(sample, received_at=self._clock())
             elif topic.endswith("/inference"):
-                changed = self.twin.on_prediction(_validate_inference_message(topic, payload))
+                changed = self.twin.on_prediction(validate_inference_message(topic, payload))
+                alert_changed = changed
             else:
                 return
         except (ValueError, ValidationError) as exc:
             logger.warning("rejected message on %s: %s", topic, exc)
             return
+        if alert_changed:
+            self._announce(self.twin.alert)
         if changed:
             self._publish()
 
@@ -87,9 +96,26 @@ class TwinHub:
             self._publish()
 
     def acknowledge(self, alert_id: UUID) -> Snapshot:
-        self.twin.acknowledge(alert_id, at=self._wallclock())
+        current = self.twin.alert
+        closed = self.twin.acknowledge(alert_id, at=self._wallclock())
+        if current is not None and current.id == alert_id:
+            self._announce(closed)
         self._publish()
         return self.twin.snapshot()
+
+    def latest_alert_events(self) -> list[FallAlertEvent]:
+        """The latest announcement per device, for the retained alert topic (spec/08)."""
+        return list(self._alert_events.values())
+
+    async def alert_changed(self) -> None:
+        await self._alert_change.wait()
+        self._alert_change.clear()
+
+    def _announce(self, alert: FallAlert | None) -> None:
+        if alert is None:
+            return
+        self._alert_events[alert.device_id] = alert_event(alert, changed_at=self._wallclock())
+        self._alert_change.set()
 
     def _publish(self) -> None:
         snapshot = self.twin.snapshot()
@@ -97,14 +123,6 @@ class TwinHub:
             if queue.full():
                 queue.get_nowait()  # a slow viewer only needs the latest state
             queue.put_nowait(snapshot)
-
-
-def _validate_inference_message(topic: str, payload: bytes | str) -> InferenceResult:
-    device_id = parse_inference_topic(topic)
-    result = InferenceResult.model_validate_json(payload)
-    if result.device_id != device_id:
-        raise ValueError(f"topic/payload device_id mismatch: {device_id!r} vs {result.device_id!r}")
-    return result
 
 
 async def sse_events(
@@ -119,6 +137,22 @@ async def sse_events(
         yield f"event: twin\ndata: {json.dumps(snapshot)}\n\n"
 
 
+async def publish_alert_events(hub: TwinHub, client: Any) -> None:
+    """Publish each device's latest alert announcement, retained at QoS 1, whenever it changes.
+
+    Only the latest state matters on a retained topic, so a new connection simply republishes it.
+    """
+    published: dict[str, FallAlertEvent] = {}
+    while True:
+        for event in hub.latest_alert_events():
+            if published.get(event.device_id) != event:
+                await client.publish(
+                    alert_topic(event.device_id), event.model_dump_json(), qos=1, retain=True
+                )
+                published[event.device_id] = event
+        await hub.alert_changed()
+
+
 async def _mqtt_loop(hub: TwinHub, settings: Settings) -> None:
     while True:
         try:
@@ -131,8 +165,14 @@ async def _mqtt_loop(hub: TwinHub, settings: Settings) -> None:
                 for topic in SUBSCRIPTIONS:
                     await client.subscribe(topic, qos=0)
                 logger.info("subscribed to %s", ", ".join(SUBSCRIPTIONS))
-                async for message in client.messages:
-                    hub.on_message(str(message.topic), message.payload)
+                alerts = asyncio.create_task(publish_alert_events(hub, client))
+                try:
+                    async for message in client.messages:
+                        hub.on_message(str(message.topic), message.payload)
+                finally:
+                    alerts.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, MqttError):
+                        await alerts
         except (MqttError, OSError) as exc:
             logger.warning("MQTT connection lost (%s); reconnecting in %ds", exc, RECONNECT_DELAY_S)
             await asyncio.sleep(RECONNECT_DELAY_S)
