@@ -1,9 +1,12 @@
 import pytest
 
 from digitaltwin.topics import (
+    ALERT_TOPIC,
     INFERENCE_TOPIC,
     TELEMETRY_TOPIC,
+    alert_topic,
     inference_topic,
+    parse_alert_topic,
     parse_inference_topic,
     parse_telemetry_topic,
     telemetry_topic,
@@ -62,3 +65,18 @@ def test_parse_inference_rejects_malformed(topic):
 def test_templates_are_the_canonical_wire_topics():
     assert TELEMETRY_TOPIC == "fall/v1/devices/{device_id}/telemetry"
     assert INFERENCE_TOPIC == "fall/v1/devices/{device_id}/inference"
+
+
+def test_alert_topic_round_trip():
+    assert ALERT_TOPIC == "fall/v1/devices/{device_id}/alert"
+    assert alert_topic("phyphox-iphone-01") == "fall/v1/devices/phyphox-iphone-01/alert"
+    assert parse_alert_topic(alert_topic("abc-123")) == "abc-123"
+
+
+@pytest.mark.parametrize(
+    "topic",
+    ["fall/v1/devices/x/telemetry", "fall/v1/devices//alert", "fall/v1/devices/a/b/alert"],
+)
+def test_parse_alert_topic_rejects(topic):
+    with pytest.raises(ValueError):
+        parse_alert_topic(topic)
