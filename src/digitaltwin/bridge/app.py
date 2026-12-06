@@ -108,6 +108,7 @@ class TwinHub:
         return list(self._alert_events.values())
 
     async def alert_changed(self) -> None:
+        # Assumes a single consumer: clearing after the wait would swallow another waiter's wake-up.
         await self._alert_change.wait()
         self._alert_change.clear()
 
@@ -146,9 +147,13 @@ async def publish_alert_events(hub: TwinHub, client: Any) -> None:
     while True:
         for event in hub.latest_alert_events():
             if published.get(event.device_id) != event:
-                await client.publish(
-                    alert_topic(event.device_id), event.model_dump_json(), qos=1, retain=True
-                )
+                try:
+                    await client.publish(
+                        alert_topic(event.device_id), event.model_dump_json(), qos=1, retain=True
+                    )
+                except Exception as exc:  # a failed announcement must never affect the avatar
+                    logger.warning("alert publish failed for %s: %s", event.device_id, exc)
+                    continue  # not recorded, so the next wake-up or reconnect retries it
                 published[event.device_id] = event
         await hub.alert_changed()
 
@@ -171,7 +176,7 @@ async def _mqtt_loop(hub: TwinHub, settings: Settings) -> None:
                         hub.on_message(str(message.topic), message.payload)
                 finally:
                     alerts.cancel()
-                    with contextlib.suppress(asyncio.CancelledError, MqttError):
+                    with contextlib.suppress(asyncio.CancelledError):
                         await alerts
         except (MqttError, OSError) as exc:
             logger.warning("MQTT connection lost (%s); reconnecting in %ds", exc, RECONNECT_DELAY_S)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -181,13 +182,30 @@ def test_repeated_ack_is_not_reannounced() -> None:
     assert hub.latest_alert_events()[0] is first
 
 
+async def wait_for(predicate, timeout: float = 1.0) -> None:
+    deadline = asyncio.get_running_loop().time() + timeout
+    while not predicate():
+        assert asyncio.get_running_loop().time() < deadline, "timed out"
+        await asyncio.sleep(0.005)
+
+
+async def stop(task: asyncio.Task) -> None:
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+
+def open_alert(hub: TwinHub) -> None:
+    hub.on_message("fall/v1/devices/dev-1/telemetry", telemetry_payload(0))
+    hub.on_message("fall/v1/devices/dev-1/inference", fall_payload())
+
+
 async def test_alert_publisher_sends_retained_qos1_latest_state() -> None:
     hub = make_hub()
     client = FakeMqtt()
     task = asyncio.create_task(publish_alert_events(hub, client))
-    hub.on_message("fall/v1/devices/dev-1/telemetry", telemetry_payload(0))
-    hub.on_message("fall/v1/devices/dev-1/inference", fall_payload())
-    await asyncio.sleep(0.01)
+    open_alert(hub)
+    await wait_for(lambda: len(client.published) == 1)
     topic, payload, qos, retain = client.published[-1]
     assert (topic, payload["status"], qos, retain) == (
         "fall/v1/devices/dev-1/alert",
@@ -195,9 +213,48 @@ async def test_alert_publisher_sends_retained_qos1_latest_state() -> None:
         1,
         True,
     )
-    count = len(client.published)
     hub.acknowledge(UUID(payload["alert_id"]))
-    await asyncio.sleep(0.01)
-    assert len(client.published) == count + 1
+    await wait_for(lambda: len(client.published) == 2)
     assert client.published[-1][1]["status"] == "acknowledged"
-    task.cancel()
+    await stop(task)
+
+
+class FlakyMqtt(FakeMqtt):
+    def __init__(self) -> None:
+        super().__init__()
+        self.failures = 1
+
+    async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+        if self.failures:
+            self.failures -= 1
+            raise RuntimeError("broker refused")
+        await super().publish(topic, payload, qos, retain)
+
+
+async def test_alert_publisher_survives_a_failed_publish(caplog) -> None:
+    hub = make_hub()
+    client = FlakyMqtt()
+    task = asyncio.create_task(publish_alert_events(hub, client))
+    await asyncio.sleep(0)  # let the publisher start waiting, so the failure is not retried at once
+    with caplog.at_level("WARNING"):
+        open_alert(hub)
+        await wait_for(lambda: "alert publish failed for dev-1" in caplog.text)
+    assert client.published == []
+    assert not task.done()
+    hub.on_message("fall/v1/devices/dev-1/inference", fall_payload())
+    await wait_for(lambda: len(client.published) == 1)
+    assert client.published[0][1]["prediction_count"] == 2
+    await stop(task)
+
+
+async def test_alert_publisher_republishes_latest_after_reconnect() -> None:
+    hub = make_hub()
+    open_alert(hub)
+    first, second = FakeMqtt(), FakeMqtt()
+    task = asyncio.create_task(publish_alert_events(hub, first))
+    await wait_for(lambda: len(first.published) == 1)
+    await stop(task)
+    task = asyncio.create_task(publish_alert_events(hub, second))
+    await wait_for(lambda: len(second.published) == 1)
+    assert second.published[0][1] == first.published[0][1]
+    await stop(task)
