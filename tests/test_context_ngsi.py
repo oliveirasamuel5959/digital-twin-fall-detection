@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+from digitaltwin.context.config import ContextDevice
+from digitaltwin.context.ngsi import initial_entities, iot_devices, subscriptions
+
+DEVICE = ContextDevice("phyphox-iphone-01", "wearer-01")
+FORBIDDEN = set("<>\"'=;()")
+
+
+def test_three_iot_devices_one_per_entity() -> None:
+    devices = iot_devices(DEVICE)
+    assert [(d["device_id"], d["entity_name"], d["entity_type"]) for d in devices] == [
+        ("phyphox-iphone-01", "urn:ngsi-ld:Device:phyphox-iphone-01", "Device"),
+        ("wearer-phyphox-iphone-01", "urn:ngsi-ld:Person:wearer-01", "Person"),
+        ("alert-phyphox-iphone-01", "urn:ngsi-ld:FallAlert:phyphox-iphone-01", "FallAlert"),
+    ]
+
+
+def test_relationships_point_from_child_to_parent() -> None:
+    _, person, alert = iot_devices(DEVICE)
+    assert person["static_attributes"] == [
+        {
+            "name": "refDevice",
+            "type": "Relationship",
+            "value": "urn:ngsi-ld:Device:phyphox-iphone-01",
+        }
+    ]
+    assert {a["name"] for a in alert["static_attributes"]} == {"refDevice", "refPerson"}
+
+
+def test_initial_entities_are_well_formed_ngsi() -> None:
+    entities = initial_entities(DEVICE)
+    assert [e["type"] for e in entities] == ["Device", "Person", "FallAlert"]
+    for entity in entities:
+        assert entity["id"].startswith("urn:ngsi-ld:")
+        for name, attr in entity.items():
+            if name in ("id", "type"):
+                continue
+            assert set(attr) == {"type", "value"}
+            if isinstance(attr["value"], str):
+                assert not FORBIDDEN & set(attr["value"]), (name, attr["value"])
+
+
+def test_one_subscription_per_type_to_cygnus() -> None:
+    subs = subscriptions("http://cygnus:5054/notify")
+    assert [s["subject"]["entities"][0]["type"] for s in subs] == ["Device", "Person", "FallAlert"]
+    for s in subs:
+        assert s["notification"]["http"]["url"] == "http://cygnus:5054/notify"
+        assert s["notification"]["attrsFormat"] == "normalized"
+        assert s["subject"]["condition"]["attrs"] == s["notification"]["attrs"]
+        assert "TimeInstant" not in s["notification"]["attrs"]
+        assert "throttling" not in s
