@@ -1,0 +1,7 @@
+# FIWARE context layer (spec/08): devices mirrored into Orion and the wearer each one belongs to.
+# Every device here is provisioned in the IoT Agent with three entities (Device, Person, FallAlert).
+devices:
+  - device_id: phyphox-iphone-01
+    wearer_id: wearer-01
+  - device_id: demo-esp32-01
+    wearer_id: sim-wearer

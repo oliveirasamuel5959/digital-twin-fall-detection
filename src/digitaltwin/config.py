@@ -49,6 +49,16 @@ class Settings(BaseSettings):
     bridge_activity_window_s: float = 2.0
     bridge_offline_after_s: float = 3.0
 
+    # FIWARE context layer (spec/08). Activity thresholds are the bridge's (ADR 0002).
+    context_mqtt_username: str = "context"
+    context_mqtt_password: str = ""
+    context_config_path: Path = Path("configs/context.yaml")
+    context_offline_after_s: float = 3.0
+    fiware_apikey: str = "falltwin"
+    orion_url: str = "http://localhost:1026"
+    iot_agent_url: str = "http://localhost:4041"
+    cygnus_notify_url: str = "http://cygnus:5054/notify"
+
     log_level: str = "INFO"
 
     @field_validator("window_size", "lstm_window_size", "lstm_stride")
