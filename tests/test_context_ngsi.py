@@ -8,7 +8,7 @@ FORBIDDEN = set("<>\"'=;()")
 
 
 def test_three_iot_devices_one_per_entity() -> None:
-    devices = iot_devices(DEVICE)
+    devices = iot_devices(DEVICE, "falltwin")
     assert [(d["device_id"], d["entity_name"], d["entity_type"]) for d in devices] == [
         ("phyphox-iphone-01", "urn:ngsi-ld:Device:phyphox-iphone-01", "Device"),
         ("wearer-phyphox-iphone-01", "urn:ngsi-ld:Person:wearer-01", "Person"),
@@ -16,8 +16,14 @@ def test_three_iot_devices_one_per_entity() -> None:
     ]
 
 
+def test_iot_devices_carry_the_group_apikey() -> None:
+    # IoT Agent JSON 3.7 looks a device up by (device_id, apikey): a device provisioned without
+    # the apikey is never matched, and the measure autoprovisions a stray Thing entity instead.
+    assert {d["apikey"] for d in iot_devices(DEVICE, "falltwin")} == {"falltwin"}
+
+
 def test_relationships_point_from_child_to_parent() -> None:
-    _, person, alert = iot_devices(DEVICE)
+    _, person, alert = iot_devices(DEVICE, "falltwin")
     assert person["static_attributes"] == [
         {
             "name": "refDevice",
@@ -42,10 +48,10 @@ def test_initial_entities_are_well_formed_ngsi() -> None:
 
 
 def test_one_subscription_per_type_to_cygnus() -> None:
-    subs = subscriptions("http://cygnus:5054/notify")
+    subs = subscriptions("http://cygnus:5055/notify")
     assert [s["subject"]["entities"][0]["type"] for s in subs] == ["Device", "Person", "FallAlert"]
     for s in subs:
-        assert s["notification"]["http"]["url"] == "http://cygnus:5054/notify"
+        assert s["notification"]["http"]["url"] == "http://cygnus:5055/notify"
         assert s["notification"]["attrsFormat"] == "normalized"
         assert s["subject"]["condition"]["attrs"] == s["notification"]["attrs"]
         assert "TimeInstant" not in s["notification"]["attrs"]

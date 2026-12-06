@@ -36,14 +36,18 @@ def service_group(apikey: str) -> Json:
     return {"services": [{"apikey": apikey, "entity_type": "Thing", "resource": IOT_RESOURCE}]}
 
 
-def iot_devices(device: ContextDevice) -> list[Json]:
-    """Three IoT Agent devices per configured device: one per Orion entity."""
+def iot_devices(device: ContextDevice, apikey: str) -> list[Json]:
+    """Three IoT Agent devices per configured device: one per Orion entity.
+
+    Each carries the group's apikey: IoT Agent JSON matches a measure to a device by
+    (device_id, apikey), so a device without it would never receive its measures."""
     d = device.device_id
     return [
         {
             "device_id": d,
             "entity_name": device_entity_id(d),
             "entity_type": "Device",
+            "apikey": apikey,
             "transport": "MQTT",
             "attributes": _attributes(DEVICE_ATTRS),
             "static_attributes": [{"name": "wearPosition", "type": "Text", "value": "waist"}],
@@ -52,6 +56,7 @@ def iot_devices(device: ContextDevice) -> list[Json]:
             "device_id": wearer_iot_id(d),
             "entity_name": person_entity_id(device.wearer_id),
             "entity_type": "Person",
+            "apikey": apikey,
             "transport": "MQTT",
             "attributes": _attributes(PERSON_ATTRS),
             "static_attributes": [_ref("refDevice", device_entity_id(d))],
@@ -60,6 +65,7 @@ def iot_devices(device: ContextDevice) -> list[Json]:
             "device_id": alert_iot_id(d),
             "entity_name": alert_entity_id(d),
             "entity_type": "FallAlert",
+            "apikey": apikey,
             "transport": "MQTT",
             "attributes": _attributes(ALERT_ATTRS),
             "static_attributes": [

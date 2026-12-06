@@ -98,7 +98,7 @@ def provision(
     _expect(status, body, {201, 409}, "IoT Agent service group")
     for device in devices:
         # One device per request: a batch with one existing id is rejected whole (409).
-        for iot_device in iot_devices(device):
+        for iot_device in iot_devices(device, apikey):
             status, body = send(
                 "POST", f"{iot_agent_url}/iot/devices", {"devices": [iot_device]}, h
             )

@@ -57,7 +57,8 @@ class Settings(BaseSettings):
     fiware_apikey: str = "falltwin"
     orion_url: str = "http://localhost:1026"
     iot_agent_url: str = "http://localhost:4041"
-    cygnus_notify_url: str = "http://cygnus:5054/notify"
+    # cygnus-ngsi 3.11.0's PostgreSQL source (CYGNUS_POSTGRESQL_SERVICE_PORT); admin API on 5080.
+    cygnus_notify_url: str = "http://cygnus:5055/notify"
 
     log_level: str = "INFO"
 

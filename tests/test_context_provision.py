@@ -39,7 +39,7 @@ def run(fake: FakeFiware) -> None:
         fake,
         orion_url="http://orion:1026",
         iot_agent_url="http://iot-agent:4041",
-        notify_url="http://cygnus:5054/notify",
+        notify_url="http://cygnus:5055/notify",
         apikey="falltwin",
         devices=DEVICES,
     )
@@ -54,6 +54,8 @@ def test_first_run_creates_everything_in_the_tenant() -> None:
     assert posts.count(("POST", "orion:1026/v2/entities")) == 3
     assert posts.count(("POST", "orion:1026/v2/subscriptions")) == 3
     assert all(h == TENANT for _, _, _, h in fake.calls)
+    device_bodies = [b for m, u, b, _ in fake.calls if m == "POST" and u.endswith("/iot/devices")]
+    assert all(b["devices"][0]["apikey"] == "falltwin" for b in device_bodies)
 
 
 def test_second_run_accepts_existing_objects_and_skips_known_subscriptions() -> None:

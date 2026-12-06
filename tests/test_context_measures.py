@@ -88,4 +88,17 @@ def test_measure_values_keep_json_types() -> None:
     open_alert = alert_measures(alert())
     assert open_alert["st"] == "open" and open_alert["ak"] is None and open_alert["n"] == 2
     acked = alert_measures(alert("acknowledged"))
-    assert acked["ak"] == (T0 + timedelta(minutes=1)).isoformat()
+    assert acked["ak"] == "2026-12-05T12:01:00.000+00:00"
+
+
+def test_alert_dates_are_cut_to_milliseconds_for_orion() -> None:
+    # Orion 4.1 answers 400 "date has invalid format" to microsecond precision (verified live).
+    event = alert("acknowledged").model_copy(
+        update={
+            "opened_at": T0.replace(microsecond=980123),
+            "acknowledged_at": T0.replace(second=5, microsecond=7),
+        }
+    )
+    measures = alert_measures(event)
+    assert measures["oi"] == "2026-12-05T12:00:00.980+00:00"
+    assert measures["ak"] == "2026-12-05T12:00:05.000+00:00"
