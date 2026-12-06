@@ -3,12 +3,16 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from aiomqtt import MqttError
 
 from digitaltwin.bridge.activity import ActivityThresholds
+from digitaltwin.context import app as context_app
 from digitaltwin.context.app import ContextService, serve
 from digitaltwin.context.config import ContextDevice
 from digitaltwin.context.state import ContextState
@@ -225,3 +229,72 @@ def test_unknown_device_is_logged_once(caplog) -> None:
         service.on_message("fall/v1/devices/other/telemetry", telemetry(0, "other"))
         service.on_message("fall/v1/devices/other/telemetry", telemetry(1, "other"))
     assert caplog.text.count("not in the context device map") == 1
+
+
+class _Stop(BaseException):
+    """Ends run()'s endless loop from the fake sleep."""
+
+
+class _FakeClient:
+    def __init__(self, **_kwargs: object) -> None:
+        pass
+
+    async def __aenter__(self) -> _FakeClient:
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+
+def _patch_run(monkeypatch: pytest.MonkeyPatch, serve_error: BaseException, stop_after: int = 2):
+    sleeps: list[float] = []
+
+    async def fake_serve(_service: object, _client: object) -> None:
+        raise serve_error
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+        if len(sleeps) >= stop_after:
+            raise _Stop
+
+    monkeypatch.setattr(context_app, "Client", _FakeClient)
+    monkeypatch.setattr(context_app, "serve", fake_serve)
+    monkeypatch.setattr(context_app.asyncio, "sleep", fake_sleep)
+    return sleeps
+
+
+SETTINGS = SimpleNamespace(
+    mqtt_host="h", mqtt_port=1883, context_mqtt_username="u", context_mqtt_password="p"
+)
+
+
+async def test_run_logs_one_line_warning_for_wrapped_mqtt_error(monkeypatch, caplog):
+    error = ExceptionGroup("tg", [MqttError("gone")])
+    sleeps = _patch_run(monkeypatch, error)
+    with caplog.at_level(logging.WARNING), pytest.raises(_Stop):
+        await context_app.run(make_service(), SETTINGS)
+    assert len(sleeps) == 2  # reconnected after the first failure
+    records = [r for r in caplog.records if r.name == context_app.logger.name]
+    assert records and all(r.levelno == logging.WARNING and not r.exc_info for r in records)
+
+
+async def test_run_logs_traceback_for_unexpected_error_and_reconnects(monkeypatch, caplog):
+    sleeps = _patch_run(monkeypatch, RuntimeError("boom"))
+    with caplog.at_level(logging.WARNING), pytest.raises(_Stop):
+        await context_app.run(make_service(), SETTINGS)
+    assert len(sleeps) == 2
+    assert any(r.levelno == logging.ERROR and r.exc_info for r in caplog.records)
+
+
+async def test_run_logs_traceback_when_group_holds_a_non_mqtt_leaf(monkeypatch, caplog):
+    _patch_run(monkeypatch, ExceptionGroup("tg", [MqttError("x"), RuntimeError("boom")]))
+    with caplog.at_level(logging.WARNING), pytest.raises(_Stop):
+        await context_app.run(make_service(), SETTINGS)
+    assert any(r.levelno == logging.ERROR and r.exc_info for r in caplog.records)
+
+
+async def test_run_lets_cancellation_propagate(monkeypatch):
+    sleeps = _patch_run(monkeypatch, asyncio.CancelledError())
+    with pytest.raises(asyncio.CancelledError):
+        await context_app.run(make_service(), SETTINGS)
+    assert sleeps == []

@@ -79,7 +79,7 @@ Watch the measures the context service publishes. `context` may only write them,
 
 ```bash
 set -a; . ./.env; set +a
-export MQTT_USER="$IOTA_MQTT_USERNAME" MQTT_PASS="$IOTA_MQTT_PASSWORD"
+export MQTT_USER="${IOTA_MQTT_USERNAME:-iotagent}" MQTT_PASS="$IOTA_MQTT_PASSWORD"
 docker compose exec -T -e MQTT_USER -e MQTT_PASS mosquitto sh -c \
   'exec mosquitto_sub -h 127.0.0.1 -p 1883 -u "$MQTT_USER" -P "$MQTT_PASS" -t "/json/falltwin/#" -v'
 ```
@@ -88,7 +88,7 @@ The bridge's alert announcements are retained on `fall/v1/devices/+/alert`. Read
 
 ```bash
 set -a; . ./.env; set +a
-export MQTT_USER="$CONTEXT_MQTT_USERNAME" MQTT_PASS="$CONTEXT_MQTT_PASSWORD"
+export MQTT_USER="${CONTEXT_MQTT_USERNAME:-context}" MQTT_PASS="$CONTEXT_MQTT_PASSWORD"
 docker compose exec -T -e MQTT_USER -e MQTT_PASS mosquitto sh -c \
   'exec mosquitto_sub -h 127.0.0.1 -p 1883 -u "$MQTT_USER" -P "$MQTT_PASS" -t "fall/v1/devices/+/alert" -v -C 1 -W 5'
 ```
@@ -108,10 +108,13 @@ If a step fails:
 - **Stray `Thing` entities in Orion, the real entities never change.** The IoT devices were provisioned without the apikey. Delete them (below) and run `docker compose --profile fiware run --rm fiware-provision`.
 - **A provisioned attribute change has no effect.** Provisioning never updates IoT devices that already exist (it accepts the 409). Delete the IoT devices, or the `mongo_data` volume, and provision again.
 - **`dateAcknowledged` keeps the previous alert's time.** The IoT devices predate `skipValue: "__never-skip__"`, so the IoT Agent drops `null` measures. Re-provision as above.
+- **A changed subscription definition has no effect.** Subscriptions are skipped when one with the same description exists. Delete them (`curl -X DELETE -H fiware-service:falldetection -H fiware-servicepath:/ http://127.0.0.1:1026/v2/subscriptions/<id>`, ids from `GET /v2/subscriptions`) or the `mongo_data` volume, then re-run `fiware-provision`.
 - **`failsCounter` grows on a subscription.** Cygnus is down or the URL is wrong: it must be `http://cygnus:5055/notify`. Orion has no queue, so the rows from that time are lost.
 - **The IoT Agent logs AMQP errors.** `IOTA_AMQP_DISABLED=true` is missing from its environment.
 
 ## Dashboard
+
+Until the first FIWARE run creates Cygnus's tables, the dashboard's panels show `relation "falldetection.device" does not exist`; it clears once data flows.
 
 Grafana (<http://127.0.0.1:3000>) provisions **Fall Detection — Context History (FIWARE)** from `grafana/dashboards/fiware-context-history.json`. Two variables pick what it shows: `device` (from `falldetection.device`) and `wearer` (from `falldetection.person`). Panels: device presence and wearer activity (state timelines), fall score (time series, 0–1), whether an alert is open now (stat), and every alert with issued and acknowledged times, prediction count and peak score (table). Panels filter on `recvtimets::bigint BETWEEN $__unixEpochFrom()::bigint * 1000 AND $__unixEpochTo()::bigint * 1000`; `$__timeFilter()` breaks on the cast's nested parentheses.
 

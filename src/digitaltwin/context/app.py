@@ -146,15 +146,17 @@ async def run(service: ContextService, settings: Settings) -> None:
                 await serve(service, client)
         except (MqttError, OSError) as exc:
             logger.warning("MQTT connection lost (%s); reconnecting in %ds", exc, RECONNECT_DELAY_S)
+        except ExceptionGroup as group:
+            # TaskGroup wraps child failures; a plain disconnect is not worth a traceback.
+            _, other = group.split((MqttError, OSError))
+            if other is None:
+                logger.warning(
+                    "MQTT connection lost (%s); reconnecting in %ds", group, RECONNECT_DELAY_S
+                )
+            else:
+                logger.exception("context service failed; reconnecting in %ds", RECONNECT_DELAY_S)
         except Exception:
             logger.exception("context service failed; reconnecting in %ds", RECONNECT_DELAY_S)
-        except BaseExceptionGroup as group:
-            # TaskGroup wraps child failures; let cancellation and exits propagate.
-            if group.subgroup(lambda e: not isinstance(e, Exception)) is not None:
-                raise
-            logger.error(
-                "context service failed: %r; reconnecting in %ds", group, RECONNECT_DELAY_S
-            )
         # Whatever failed, the next connection starts with resync(), which resets the
         # ChangeTracker: measures marked "sent" but never published are republished.
         await asyncio.sleep(RECONNECT_DELAY_S)

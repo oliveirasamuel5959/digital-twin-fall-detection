@@ -74,7 +74,7 @@ services:
       PGUSER: ${POSTGRES_USER:-digitaltwin}
       PGPASSWORD: ${POSTGRES_PASSWORD:-digitaltwin}
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-replace-with-a-local-password}
-      CYGNUS_DB_PASSWORD: ${CYGNUS_DB_PASSWORD:-cygnus-dev-password}
+      CYGNUS_DB_PASSWORD: ${CYGNUS_DB_PASSWORD:-replace-with-a-local-cygnus-password}
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - psql -v ON_ERROR_STOP=1 -v database_name="$${PGDATABASE}" -f /provision/grafana-reader.sql
@@ -274,7 +274,7 @@ services:
       CYGNUS_POSTGRESQL_PORT: "5432"
       CYGNUS_POSTGRESQL_DATABASE: ${POSTGRES_DB:-digitaltwin}
       CYGNUS_POSTGRESQL_USER: cygnus
-      CYGNUS_POSTGRESQL_PASS: ${CYGNUS_DB_PASSWORD:-cygnus-dev-password}
+      CYGNUS_POSTGRESQL_PASS: ${CYGNUS_DB_PASSWORD:-replace-with-a-local-cygnus-password}
       CYGNUS_POSTGRESQL_DATA_MODEL: dm-by-entity-type
       CYGNUS_POSTGRESQL_ATTR_PERSISTENCE: row
       CYGNUS_POSTGRESQL_ENABLE_LOWERCASE: "true"

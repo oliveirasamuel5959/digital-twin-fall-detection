@@ -97,7 +97,7 @@ Numbers and booleans are sent as JSON numbers and booleans, never as quoted stri
 
 The provisioner then creates the three entities in Orion directly (`POST /v2/entities`) with their before-any-traffic values: `deviceState=offline`, `activity=unknown`, `status=none`, `predictionCount=0`, the rest `null`. This makes the entities exist before any traffic (Aula 06: provisioning alone does not create the entity). Provisioning is idempotent: a 409 from the IoT Agent counts as success, so does a 422 from Orion when it says the entity already exists, and a subscription whose description already exists is skipped. Devices are posted one per request, because a batch with one existing id is rejected whole.
 
-Provisioning never updates an IoT device that already exists. After changing provisioned attributes, delete the IoT devices (or the `mongo_data` volume) and run `fiware-provision` again.
+Provisioning never updates an IoT device that already exists. After changing provisioned attributes, delete the IoT devices (or the `mongo_data` volume) and run `fiware-provision` again. Subscriptions are skipped by description, so after changing a subscription definition delete the subscriptions (`DELETE /v2/subscriptions/<id>` with the tenant headers) or the `mongo_data` volume, then re-run `fiware-provision`.
 
 ## Context service (`digitaltwin-context`)
 
@@ -209,3 +209,5 @@ A request collection with the class-style steps (entities, IoT Agent devices, su
 - The alert topic is retained, and bridge alerts are not persisted. If the bridge restarts while an alert is open, Orion keeps `status=open` until the next alert or acknowledgement for that device.
 - Development security only: plaintext MQTT and HTTP on loopback, the apikey routes and does not authenticate, the `iotagent` broker account may read and write all of `/#`, and no PEP proxy (Aula 10).
 - No retention policy for the `falldetection` tables.
+- The `cygnus` PostgreSQL role is created even with the profile off. It owns only the empty `falldetection` schema and has no grants on runtime tables; set `CYGNUS_DB_PASSWORD` in `.env`.
+- The Context History dashboard shows `relation "falldetection.device" does not exist` until the first FIWARE run creates Cygnus's tables.
