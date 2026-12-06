@@ -57,6 +57,11 @@ def _expect(status: int, body: Any, ok: set[int], what: str) -> None:
         raise ProvisionError(f"{what}: HTTP {status}: {body}")
 
 
+def _already_exists(body: Any) -> bool:
+    # Orion answers 422 both for an existing id and for an invalid entity: only the first is ok.
+    return isinstance(body, dict) and "Already Exists" in str(body.get("description", ""))
+
+
 def wait_until_up(
     send: Send,
     url: str,
@@ -100,7 +105,8 @@ def provision(
             _expect(status, body, {201, 409}, f"IoT Agent device {iot_device['device_id']}")
         for entity in initial_entities(device):
             status, body = send("POST", f"{orion_url}/v2/entities", entity, h)
-            _expect(status, body, {201, 422}, f"entity {entity['id']}")
+            if not (status == 422 and _already_exists(body)):
+                _expect(status, body, {201}, f"entity {entity['id']}")
     # Orion accepts duplicate subscriptions, so skip any whose description already exists.
     status, existing = send("GET", f"{orion_url}/v2/subscriptions?limit=1000", None, h)
     _expect(status, existing, {200}, "list subscriptions")
