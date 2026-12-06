@@ -23,9 +23,14 @@ IOT_RESOURCE = "/iot/json"
 
 Json = dict[str, Any]
 
+# IoT Agent JSON 3.7 (iotagent-node-lib 4.7) defaults an attribute's skipValue to null and drops
+# any attribute whose value equals it, so a null measure (an open alert's "ak") never reached
+# Orion. A truthy value no measure carries makes null pass through and clear the attribute.
+NEVER_SKIP = "__never-skip__"
+
 
 def _attributes(table: tuple[tuple[str, str, str], ...]) -> list[Json]:
-    return [{"object_id": o, "name": n, "type": t} for o, n, t in table]
+    return [{"object_id": o, "name": n, "type": t, "skipValue": NEVER_SKIP} for o, n, t in table]
 
 
 def _ref(name: str, entity_id: str) -> Json:

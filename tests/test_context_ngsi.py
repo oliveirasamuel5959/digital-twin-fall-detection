@@ -67,3 +67,12 @@ def test_only_the_device_subscription_sends_only_changed_attributes() -> None:
     # FallAlert keeps every attribute: the dashboard pivots its rows by notification time.
     assert "onlyChangedAttrs" not in subs["FallAlert"]["notification"]
     assert "onlyChangedAttrs" not in subs["Person"]["notification"]
+
+
+def test_a_null_measure_reaches_orion_and_clears_the_attribute() -> None:
+    # IoT Agent JSON 3.7 (iotagent-node-lib 4.7) defaults every attribute's skipValue to null and
+    # drops an attribute whose value equals it, so {"ak": null} would leave the previous alert's
+    # dateAcknowledged in place. A truthy skipValue that no measure ever carries lets null through.
+    for device in iot_devices(DEVICE, "falltwin"):
+        for attr in device["attributes"]:
+            assert attr.get("skipValue"), (device["device_id"], attr["name"])

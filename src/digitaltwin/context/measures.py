@@ -78,7 +78,7 @@ def alert_measures(e: FallAlertEvent) -> Measures:
         "i": str(e.alert_id),
         "st": e.status,
         "oi": _ngsi_datetime(e.opened_at),
-        # JSON null is accepted for a DateTime attribute (verified live on Orion 4.1).
+        # null clears the previous alert's ack time; it reaches Orion only via ngsi.NEVER_SKIP.
         "ak": None if e.acknowledged_at is None else _ngsi_datetime(e.acknowledged_at),
         "n": e.prediction_count,
         "pk": e.peak_score,
