@@ -1,0 +1,146 @@
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from digitaltwin.bridge.activity import ActivityThresholds
+from digitaltwin.context.app import ContextService
+from digitaltwin.context.config import ContextDevice
+from digitaltwin.context.state import ContextState
+from digitaltwin.schemas.alert import FallAlertEvent
+from digitaltwin.schemas.inference import InferenceResult
+from digitaltwin.schemas.telemetry import AxisVector, TelemetrySample
+
+T0 = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
+BOOT = uuid4()
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def make_service(clock: FakeClock | None = None) -> ContextService:
+    state = ContextState(
+        (ContextDevice("dev-1", "wearer-1"),),
+        ActivityThresholds(walking_from=0.6, running_from=4.5),
+        window_s=2.0,
+        offline_after_s=3.0,
+    )
+    return ContextService(state, apikey="falltwin", clock=clock or FakeClock())
+
+
+def telemetry(seq: int, device_id: str = "dev-1") -> bytes:
+    return (
+        TelemetrySample(
+            schema_version=1,
+            device_id=device_id,
+            boot_id=BOOT,
+            seq=seq,
+            ts_utc=T0 + timedelta(seconds=seq / 25),
+            accel=AxisVector(x=0.0, y=0.0, z=9.81),
+            gyro=AxisVector(x=0.0, y=0.0, z=0.0),
+        )
+        .model_dump_json()
+        .encode()
+    )
+
+
+def inference() -> bytes:
+    return (
+        InferenceResult(
+            schema_version=1,
+            prediction_id=uuid4(),
+            device_id="dev-1",
+            boot_id=BOOT,
+            window_start_seq=0,
+            window_end_seq=599,
+            window_start_utc=T0,
+            window_end_utc=T0 + timedelta(seconds=24),
+            label=True,
+            score=0.8,
+            model_version="lstm-base-w600-e19",
+            mode="real",
+        )
+        .model_dump_json()
+        .encode()
+    )
+
+
+def alert() -> bytes:
+    return (
+        FallAlertEvent(
+            schema_version=1,
+            alert_id=uuid4(),
+            device_id="dev-1",
+            status="open",
+            opened_at=T0,
+            acknowledged_at=None,
+            prediction_count=1,
+            peak_score=0.8,
+            mode="real",
+            changed_at=T0,
+        )
+        .model_dump_json()
+        .encode()
+    )
+
+
+def decoded(out: list[tuple[str, str]]) -> list[tuple[str, dict]]:
+    return [(topic, json.loads(payload)) for topic, payload in out]
+
+
+def test_telemetry_publishes_presence_and_activity_once() -> None:
+    service = make_service()
+    assert decoded(service.on_message("fall/v1/devices/dev-1/telemetry", telemetry(0))) == [
+        ("/json/falltwin/dev-1/attrs", {"s": "online"}),
+        ("/json/falltwin/wearer-dev-1/attrs", {"a": "unknown"}),
+    ]
+    assert service.on_message("fall/v1/devices/dev-1/telemetry", telemetry(1)) == []
+
+
+def test_prediction_publishes_device_measures() -> None:
+    out = decoded(make_service().on_message("fall/v1/devices/dev-1/inference", inference()))
+    assert out == [
+        (
+            "/json/falltwin/dev-1/attrs",
+            {"f": True, "p": 0.8, "m": "lstm-base-w600-e19", "d": "real"},
+        )
+    ]
+
+
+def test_alert_publishes_alert_measures() -> None:
+    [(topic, measures)] = decoded(make_service().on_message("fall/v1/devices/dev-1/alert", alert()))
+    assert topic == "/json/falltwin/alert-dev-1/attrs"
+    assert measures["st"] == "open" and measures["ak"] is None
+
+
+def test_invalid_and_unknown_messages_publish_nothing() -> None:
+    service = make_service()
+    assert service.on_message("fall/v1/devices/dev-1/telemetry", b"{not json") == []
+    assert service.on_message("fall/v1/devices/dev-2/inference", inference()) == []
+    assert service.on_message("fall/v1/devices/other/telemetry", telemetry(0, "other")) == []
+    assert service.on_message("fall/v1/other", b"{}") == []
+
+
+def test_tick_publishes_offline() -> None:
+    clock = FakeClock()
+    service = make_service(clock)
+    service.on_message("fall/v1/devices/dev-1/telemetry", telemetry(0))
+    clock.now = 5.0
+    assert decoded(service.tick()) == [
+        ("/json/falltwin/dev-1/attrs", {"s": "offline"}),
+    ]  # activity was already "unknown", so only presence changed
+
+
+def test_resync_republishes_the_full_state() -> None:
+    service = make_service()
+    service.on_message("fall/v1/devices/dev-1/telemetry", telemetry(0))
+    assert decoded(service.resync()) == [
+        ("/json/falltwin/dev-1/attrs", {"s": "online"}),
+        ("/json/falltwin/wearer-dev-1/attrs", {"a": "unknown"}),
+    ]
