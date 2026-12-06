@@ -127,6 +127,15 @@ def subscriptions(notify_url: str) -> list[Json]:
     out = []
     for description, entity_type, table in SUBSCRIBED:
         attrs = [name for _, name, _ in table]
+        notification: Json = {
+            "http": {"url": notify_url},
+            "attrs": attrs,
+            "attrsFormat": "normalized",
+        }
+        if entity_type == "Device":
+            # A prediction changes only some Device attributes; record just those.
+            # FallAlert keeps every attribute: the dashboard pivots its rows per notification.
+            notification["onlyChangedAttrs"] = True
         out.append(
             {
                 "description": description,
@@ -134,11 +143,7 @@ def subscriptions(notify_url: str) -> list[Json]:
                     "entities": [{"idPattern": ".*", "type": entity_type}],
                     "condition": {"attrs": attrs},
                 },
-                "notification": {
-                    "http": {"url": notify_url},
-                    "attrs": attrs,
-                    "attrsFormat": "normalized",
-                },
+                "notification": notification,
             }
         )
     return out

@@ -56,3 +56,14 @@ def test_one_subscription_per_type_to_cygnus() -> None:
         assert s["subject"]["condition"]["attrs"] == s["notification"]["attrs"]
         assert "TimeInstant" not in s["notification"]["attrs"]
         assert "throttling" not in s
+
+
+def test_only_the_device_subscription_sends_only_changed_attributes() -> None:
+    subs = {
+        s["subject"]["entities"][0]["type"]: s for s in subscriptions("http://cygnus:5055/notify")
+    }
+    # A prediction changes a few Device attributes; Cygnus should record only those.
+    assert subs["Device"]["notification"]["onlyChangedAttrs"] is True
+    # FallAlert keeps every attribute: the dashboard pivots its rows by notification time.
+    assert "onlyChangedAttrs" not in subs["FallAlert"]["notification"]
+    assert "onlyChangedAttrs" not in subs["Person"]["notification"]
