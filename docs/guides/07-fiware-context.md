@@ -62,6 +62,50 @@ After the run, `Device:demo-esp32-01` has `fallDetected`, a `fallScore`, a `mode
 
 A fall prediction opens an alert in the avatar (<http://127.0.0.1:8090>) and sets `FallAlert:demo-esp32-01` to `status=open` with the same `alertId`. **Acknowledge** in the avatar makes it `acknowledged` with `dateAcknowledged` set. Alerts reach Orion only for the device the bridge follows.
 
+When you are done with the simulator, put the worker back in the mode `.env` sets, so later runs use the real model:
+
+```bash
+docker compose up -d worker
+```
+
+## With the iPhone
+
+The real device is `phyphox-iphone-01`, worn by `wearer-01`. Keep the worker in real mode (the step above) and the `fiware` profile up, then start the Phyphox producer as in [guide 4, *Run it*](04-phyphox-live.md#run-it):
+
+```bash
+docker compose --profile phyphox up -d phyphox-producer
+```
+
+`Device:phyphox-iphone-01` turns `online` with the first reading and `Person:wearer-01` follows your movement (`still`, `walking`, `running`). The first prediction comes after 600 samples (24 s at 25 Hz): then `fallScore`, `modelVersion` and `detectorMode=real` appear on the Device. About 3 s after you stop the producer, `deviceState` turns `offline`.
+
+`FallAlert:phyphox-iphone-01` changes only if the bridge follows the iPhone. The bridge follows `DIGITALTWIN_BRIDGE_DEVICE_ID` if it is set, otherwise the first device to send telemetry, and it switches only when that device is offline with no open alert. Check which device it follows with `curl -s http://127.0.0.1:8090/api/twin`. If it is still `demo-esp32-01` with an open alert, acknowledge that alert in the avatar first, or set `DIGITALTWIN_BRIDGE_DEVICE_ID=phyphox-iphone-01` in `.env` and run `docker compose up -d bridge`.
+
+## Test with Postman
+
+[docs/fiware/](../fiware/) holds a Postman collection and two environments:
+
+| File | What it is |
+|---|---|
+| `fall-detection-fiware.postman_collection.json` | 23 requests, each with tests |
+| `demo.postman_environment.json` | `device=demo-esp32-01`, `wearer=sim-wearer` (the simulator) |
+| `real.postman_environment.json` | `device=phyphox-iphone-01`, `wearer=wearer-01` (the iPhone) |
+
+1. In Postman, **Import** the three files.
+2. Pick **Fall twin · Demo (simulator)** or **Fall twin · Real (iPhone Phyphox)** in the environment selector.
+3. For the history folder, set `grafanaPassword` in that environment to `GRAFANA_ADMIN_PASSWORD` from `.env`. It is a secret variable: keep it in the environment, not in the exported file.
+4. Drive the device (the simulator above, or the iPhone), then run the folders in order, one by one or with **Run collection**:
+
+| Folder | Passes when |
+|---|---|
+| 0 · Health | Orion, the IoT Agent and the avatar bridge answer |
+| 1 · IoT Agent (provisioning) | The service group has apikey `falltwin` and this device has its three IoT devices |
+| 2 · Orion context (the present) | Device, Person and FallAlert exist with valid values; an open alert has no `dateAcknowledged` |
+| 3 · Subscriptions → Cygnus | Three subscriptions, each with last delivery 200 and no failures |
+| 4 · History (Cygnus → PostgreSQL, via Grafana) | Each query runs and returns rows from the last 24 h |
+| 5 · Avatar alerts (bridge) | The twin snapshot saves an open alert's id; the acknowledgement returns 200 and closes it |
+
+The acknowledgement request is real: it closes the alert in the avatar as the button does. Afterwards, run **2 · Fall alert** again to see `status=acknowledged` with `dateAcknowledged` set. The Postman console shows the values each request logs, such as `deviceState`, `fallScore` and `timesSent`.
+
 ## Inspect it step by step
 
 When a value does not show up, follow the path one hop at a time. Each row assumes the previous one passed. The same requests are in [docs/fiware/requests.http](../fiware/requests.http) for the VS Code REST Client or a JetBrains IDE, and as a Postman collection ([docs/fiware/fall-detection-fiware.postman_collection.json](../fiware/fall-detection-fiware.postman_collection.json)) with a `demo` and a `real` environment beside it.
