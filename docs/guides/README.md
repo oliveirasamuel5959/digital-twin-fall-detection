@@ -10,5 +10,6 @@ Step-by-step instructions for running the fall-detection digital twin. Start wit
 | [4. Live data from an iPhone](04-phyphox-live.md) | wear the phone at the waist and stream Phyphox data live |
 | [5. MQTT and debugging](05-mqtt-and-debugging.md) | topics and ACL, watch traffic, check a subscription, service logs |
 | [6. Development and tests](06-development-and-tests.md) | run components on the host, configuration, tests, regenerate the architecture diagram |
+| [7. FIWARE context layer](07-fiware-context.md) | mirror the twin's context into Orion, inspect it hop by hop, read its history in Grafana |
 
 The full Phyphox reference is [docs/phyphox.md](../phyphox.md).

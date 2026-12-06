@@ -22,14 +22,14 @@ A local, containerised pipeline that carries six-axis motion telemetry (accelera
 ## Architecture
 
 <p align="center">
-  <a href="docs/architecture/architecture.drawio.svg"><img src="docs/architecture/architecture.drawio.svg" alt="End-to-end architecture. On the Wi-Fi LAN, the iPhone runs Phyphox. On the host, the browser opens the avatar UI on 127.0.0.1:8090 and Grafana on 127.0.0.1:3000, uv run processes such as the CSV replay publish to the broker on port 1883, and the LSTM model folder is mounted read-only. Inside Docker Compose, the Phyphox producer and simulator publish telemetry to Mosquitto; the worker ingests, windows, scores and stores it in PostgreSQL (tables telemetry_sample, prediction, outbox_message) and publishes inference through an outbox; Grafana reads PostgreSQL; the bridge streams twin state to the avatar over SSE. Named volumes hold broker, database and Grafana data." width="100%"></a>
+  <a href="docs/architecture/architecture.drawio.svg"><img src="docs/architecture/architecture.drawio.svg" alt="End-to-end architecture. On the Wi-Fi LAN, the iPhone runs Phyphox. On the host, the browser opens the avatar UI on 127.0.0.1:8090 and Grafana on 127.0.0.1:3000, uv run processes such as the CSV replay publish to the broker on port 1883, and the LSTM model folder is mounted read-only. Inside Docker Compose, the Phyphox producer and simulator publish telemetry to Mosquitto; the worker ingests, windows, scores and stores it in PostgreSQL (tables telemetry_sample, prediction, outbox_message) and publishes inference through an outbox; Grafana reads PostgreSQL; the bridge streams twin state to the avatar over SSE and announces fall alerts on a retained topic. Behind the fiware profile, the context service publishes the twin's context as IoT Agent JSON measures; the IoT Agent (127.0.0.1:4041) updates Orion (127.0.0.1:1026, stored in MongoDB), and three subscriptions feed Cygnus, which writes schema falldetection in PostgreSQL. Named volumes hold broker, database and Grafana data." width="100%"></a>
 </p>
 
 <p align="center">
   <b>View full screen:</b> <a href="https://viewer.diagrams.net/?lightbox=1&nav=1&layers=1&highlight=0000ff&title=architecture.drawio#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Foliveirasamuel5959%2Fdigital-twin-fall-detection%2Fmain%2Fdocs%2Farchitecture%2Farchitecture.drawio">interactive viewer</a> (zoom and pan) · <a href="docs/architecture/architecture.drawio.svg">SVG</a> (animated)
 </p>
 
-What runs where: the phone is on the Wi-Fi LAN; the browser, `uv run` tools and the model file are on the host; everything else runs in Docker Compose. Blue badges are the ports Compose publishes on the host: Grafana and the avatar only on `127.0.0.1`; the broker and database on all interfaces, so host tools (and, on a trusted LAN, other machines) can reach them. Source: [docs/architecture/architecture.drawio](docs/architecture/architecture.drawio) (also embedded in the SVG, so either file opens in draw.io). Regenerate with `scripts/export-architecture.sh`.
+What runs where: the phone is on the Wi-Fi LAN; the browser, `uv run` tools and the model file are on the host; everything else runs in Docker Compose. Blue badges are the ports Compose publishes on the host: Grafana, the avatar, Orion and the IoT Agent only on `127.0.0.1`; the broker and database on all interfaces, so host tools (and, on a trusted LAN, other machines) can reach them. Source: [docs/architecture/architecture.drawio](docs/architecture/architecture.drawio) (also embedded in the SVG, so either file opens in draw.io). Regenerate with `scripts/export-architecture.sh`.
 
 What the worker does with each telemetry message (`src/digitaltwin/worker.py`):
 
@@ -43,6 +43,8 @@ On startup the worker first scores any complete windows already in the database,
 
 The **bridge** (`digitaltwin-bridge`) subscribes to every device's telemetry and inference, estimates the activity from about 2 s of motion ([ADR 0002](docs/adr/0002-avatar-activity-heuristic.md)), raises a fall alert on a fall prediction, and streams the twin's state to the browser over Server-Sent Events. The avatar UI (`frontend/`, React and three.js) is served by the bridge on <http://127.0.0.1:8090>.
 
+With `--profile fiware`, the **context** service mirrors each configured device's presence, its wearer's activity, the latest prediction and the fall alert into Orion through IoT Agent JSON. Cygnus records their history in PostgreSQL schema `falldetection`, shown on the *Context History (FIWARE)* dashboard. Raw telemetry never enters Orion ([ADR 0003](docs/adr/0003-fiware-context-layer-beside-the-pipeline.md)).
+
 | Service | Role | Starts with |
 |---|---|---|
 | `mosquitto` | MQTT broker; password and ACL authentication on port 1883 | `up` |
@@ -53,6 +55,12 @@ The **bridge** (`digitaltwin-bridge`) subscribes to every device's telemetry and
 | `bridge` | `digitaltwin-bridge`: avatar UI and its API on `127.0.0.1:8090` | `up` |
 | `simulator` | `digitaltwin-simulate`: a finite run, then exits | `--profile simulator` |
 | `phyphox-producer` | `digitaltwin-phyphox`: polls the phone until stopped | `--profile phyphox` |
+| `mongo-db` | MongoDB 6.0, Orion's and the IoT Agent's store | `--profile fiware` |
+| `orion` | FIWARE Orion 4.1.0 context broker on `127.0.0.1:1026` | `--profile fiware` |
+| `iot-agent` | IoT Agent JSON 3.7.0, MQTT measures → Orion, admin API on `127.0.0.1:4041` | `--profile fiware` |
+| `cygnus` | Cygnus 3.11.0, Orion notifications → PostgreSQL schema `falldetection` | `--profile fiware` |
+| `fiware-provision` | One-shot: IoT Agent service group and devices, initial entities, Cygnus subscriptions | `--profile fiware` |
+| `context` | `digitaltwin-context`: twin context → IoT Agent JSON measures, only on change | `--profile fiware` |
 
 ## Wearing the phone
 
@@ -82,13 +90,15 @@ Then open the avatar at <http://127.0.0.1:8090> and Grafana at <http://127.0.0.1
 | A live iPhone with Phyphox | [4. Phyphox live](docs/guides/04-phyphox-live.md) |
 | Topics, ACL, watching MQTT traffic | [5. MQTT and debugging](docs/guides/05-mqtt-and-debugging.md) |
 | Running on the host, configuration, tests | [6. Development and tests](docs/guides/06-development-and-tests.md) |
+| Orion, IoT Agent JSON and Cygnus behind `--profile fiware` | [7. FIWARE context layer](docs/guides/07-fiware-context.md) |
 
 ## Documentation
 
 - [docs/guides/](docs/guides/README.md): how to run everything
 - [docs/phyphox.md](docs/phyphox.md): full iPhone/Phyphox reference
 - [spec/](spec/README.md): product scope and phase specifications, including the end-to-end acceptance matrix ([spec/06](spec/06-end-to-end-verification.md)) and the avatar ([spec/07](spec/07-digital-twin-avatar.md))
-- [docs/adr/](docs/adr/): architecture decisions: live LSTM inference parity, the avatar's activity heuristic
+- [docs/adr/](docs/adr/): architecture decisions: live LSTM inference parity, the avatar's activity heuristic, the FIWARE context layer
+- [docs/fiware/requests.http](docs/fiware/requests.http): FIWARE inspection requests (entities, IoT devices, subscriptions)
 - [CONTEXT.md](CONTEXT.md): domain vocabulary (device, boot, inference window, prediction, outbox…)
 - [data_flow.md](data_flow.md) and [state_machines.md](state_machines.md): data movement and lifecycle states
 - [docs/bench/](docs/bench/): live iPhone bench notes; `docs/research/`, `docs/superpowers/`: research notes, design specs and plans
@@ -106,7 +116,7 @@ Then open the avatar at <http://127.0.0.1:8090> and Grafana at <http://127.0.0.1
 | Phyphox iPhone producer | Implemented; live on an iPhone at a fixed 25 Hz. Detection quality not yet benched ([bench notes](docs/bench/phyphox-live-lstm-2026-12-05.md)) |
 | `fall_detection` prototype package | Schemas, ORM models, repositories and YAML config only; no runnable service yet |
 | ESP32/MPU6050 firmware | Deferred |
-| FIWARE / Orion / Cygnus | Out of scope for this runtime |
+| FIWARE context layer | Implemented behind `--profile fiware`: Orion, IoT Agent JSON, Cygnus → PostgreSQL ([spec/08](spec/08-fiware-context.md), [ADR 0003](docs/adr/0003-fiware-context-layer-beside-the-pipeline.md)) |
 
 ## Repository layout
 
@@ -118,15 +128,16 @@ src/digitaltwin/          runtime package
   simulator/              deterministic generator + CLI
   producers/              Phyphox HTTP → MQTT producer, 25 Hz resampler
   bridge/                 avatar bridge: activity estimate, fall alerts, SSE API
+  context/                FIWARE context service and provisioning (spec/08)
   worker.py, windowing.py, detectors.py, lstm_detector.py, ingest.py, publisher.py, replay.py, export.py
 frontend/                 avatar UI (Vite, React, react-three-fiber)
 src/fall_detection/       prototype persistence package (sessions, derived events, ground truth)
 alembic/                  migrations (0001 runtime tables, 0002 prototype tables)
-configs/                  non-secret YAML defaults
+configs/                  non-secret YAML defaults, the FIWARE device map (context.yaml)
 docker/                   Mosquitto config and ACL, Grafana reader-role SQL, bridge image
 grafana/                  datasource and dashboard provisioning
 scripts/                  gen-mosquitto-auth.sh, export-architecture.sh
-spec/                     phase specifications 00–07
+spec/                     phase specifications 00–08
 tests/                    unit and PostgreSQL-backed tests
 docs/                     guides, architecture diagram, media, ADRs, research notes, design specs and plans
 ```
@@ -141,7 +152,7 @@ Created by `alembic/versions/0001_initial.py`:
 | `prediction` | one row per scored window: sequence and UTC bounds, `label`, `score`, `model_version`, `mode`, `created_at` | `prediction_id` |
 | `outbox_message` | pending MQTT publication of a prediction: `topic`, `payload`, `state` (`pending`/`delivered`/`failed`), attempts, last error | `id` |
 
-`alembic/versions/0002_fall_detection_schema.py` adds the prototype's `fall_*` tables, which the current runtime does not write to. Grafana's `grafana_reader` role can `SELECT` only `telemetry_sample` and `prediction`.
+`alembic/versions/0002_fall_detection_schema.py` adds the prototype's `fall_*` tables, which the current runtime does not write to. Grafana's `grafana_reader` role can `SELECT` only `telemetry_sample` and `prediction`, plus the FIWARE context history: schema `falldetection` is owned by the `cygnus` role, which writes one table per entity type there (`device`, `person`, `fallalert`), and `grafana_reader` may read whatever it creates.
 
 ## Limitations
 

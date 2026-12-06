@@ -1,0 +1,194 @@
+{
+  "annotations": { "list": [] },
+  "description": "Context history recorded by Cygnus from the Orion subscriptions of the FIWARE profile (spec/08). Needs: docker compose --profile fiware up. Predictions and alerts are model outputs, not confirmed falls.",
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "refresh": "5s",
+  "schemaVersion": 39,
+  "tags": ["fall-detection", "fiware", "cygnus"],
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Fall Detection — Context History (FIWARE)",
+  "uid": "fall-detection-fiware-context",
+  "version": 1,
+  "weekStart": "",
+  "templating": {
+    "list": [
+      {
+        "name": "device",
+        "label": "Device",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+        "query": "SELECT DISTINCT substring(entityid FROM 'urn:ngsi-ld:Device:(.*)') AS __text, substring(entityid FROM 'urn:ngsi-ld:Device:(.*)') AS __value FROM falldetection.device ORDER BY 1",
+        "definition": "SELECT DISTINCT substring(entityid FROM 'urn:ngsi-ld:Device:(.*)') AS __text, substring(entityid FROM 'urn:ngsi-ld:Device:(.*)') AS __value FROM falldetection.device ORDER BY 1",
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false,
+        "hide": 0,
+        "options": [],
+        "regex": ""
+      },
+      {
+        "name": "wearer",
+        "label": "Wearer",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+        "query": "SELECT DISTINCT substring(entityid FROM 'urn:ngsi-ld:Person:(.*)') AS __text, substring(entityid FROM 'urn:ngsi-ld:Person:(.*)') AS __value FROM falldetection.person ORDER BY 1",
+        "definition": "SELECT DISTINCT substring(entityid FROM 'urn:ngsi-ld:Person:(.*)') AS __text, substring(entityid FROM 'urn:ngsi-ld:Person:(.*)') AS __value FROM falldetection.person ORDER BY 1",
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false,
+        "hide": 0,
+        "options": [],
+        "regex": ""
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "state-timeline",
+      "title": "When was the device online?",
+      "description": "Device.deviceState history: online after telemetry, offline after 3 s of silence.",
+      "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+      "gridPos": { "h": 5, "w": 12, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": {
+              "online": { "text": "Online", "color": "#2a9d8f", "index": 0 },
+              "offline": { "text": "Offline", "color": "#8d99ae", "index": 1 } } }
+          ],
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "#8d99ae", "value": null } ] }
+        },
+        "overrides": []
+      },
+      "options": { "showValue": "never", "mergeValues": true, "rowHeight": 0.8, "legend": { "showLegend": false } },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "SELECT greatest(to_timestamp(ts / 1000.0), to_timestamp($__unixEpochFrom())) AS time, value AS \"Presence\" FROM ((SELECT recvtimets::bigint AS ts, attrvalue AS value FROM falldetection.device WHERE attrname = 'deviceState' AND entityid = 'urn:ngsi-ld:Device:${device}' AND recvtimets::bigint < $__unixEpochFrom()::bigint * 1000 ORDER BY recvtimets::bigint DESC LIMIT 1) UNION ALL (SELECT recvtimets::bigint, attrvalue FROM falldetection.device WHERE attrname = 'deviceState' AND entityid = 'urn:ngsi-ld:Device:${device}' AND recvtimets::bigint BETWEEN $__unixEpochFrom()::bigint * 1000 AND $__unixEpochTo()::bigint * 1000)) s ORDER BY ts"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "state-timeline",
+      "title": "What was the wearer doing?",
+      "description": "Person.activity history: the activity estimate (ADR 0002), a heuristic, not a model output.",
+      "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+      "gridPos": { "h": 5, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": {
+              "unknown": { "text": "Unknown", "color": "#8d99ae", "index": 0 },
+              "still": { "text": "Still", "color": "#457b9d", "index": 1 },
+              "walking": { "text": "Walking", "color": "#2a9d8f", "index": 2 },
+              "running": { "text": "Running", "color": "#e9c46a", "index": 3 } } }
+          ],
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "#8d99ae", "value": null } ] }
+        },
+        "overrides": []
+      },
+      "options": { "showValue": "never", "mergeValues": true, "rowHeight": 0.8, "legend": { "showLegend": false } },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "SELECT greatest(to_timestamp(ts / 1000.0), to_timestamp($__unixEpochFrom())) AS time, value AS \"Activity\" FROM ((SELECT recvtimets::bigint AS ts, attrvalue AS value FROM falldetection.person WHERE attrname = 'activity' AND entityid = 'urn:ngsi-ld:Person:${wearer}' AND recvtimets::bigint < $__unixEpochFrom()::bigint * 1000 ORDER BY recvtimets::bigint DESC LIMIT 1) UNION ALL (SELECT recvtimets::bigint, attrvalue FROM falldetection.person WHERE attrname = 'activity' AND entityid = 'urn:ngsi-ld:Person:${wearer}' AND recvtimets::bigint BETWEEN $__unixEpochFrom()::bigint * 1000 AND $__unixEpochTo()::bigint * 1000)) s ORDER BY ts"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "How did the fall score evolve?",
+      "description": "Device.fallScore history: the latest prediction's score, one point per prediction. Not a confirmed fall.",
+      "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+      "gridPos": { "h": 8, "w": 16, "x": 0, "y": 5 },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "unit": "percentunit",
+          "color": { "mode": "fixed", "fixedColor": "#e63946" },
+          "custom": { "drawStyle": "line", "lineInterpolation": "stepAfter", "lineWidth": 1, "fillOpacity": 10, "showPoints": "always", "pointSize": 4 }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "showLegend": false }, "tooltip": { "mode": "single" } },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "SELECT to_timestamp(recvtimets::bigint / 1000.0) AS time, attrvalue::numeric AS \"P(fall)\" FROM falldetection.device WHERE attrname = 'fallScore' AND attrvalue ~ '^-?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?$' AND entityid = 'urn:ngsi-ld:Device:${device}' AND recvtimets::bigint BETWEEN $__unixEpochFrom()::bigint * 1000 AND $__unixEpochTo()::bigint * 1000 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Is there an open fall alert?",
+      "description": "FallAlert.status now: open until a person acknowledges it in the avatar.",
+      "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 5 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": {
+              "open": { "text": "Fall alert open", "color": "#e63946", "index": 0 },
+              "acknowledged": { "text": "Acknowledged", "color": "#2a9d8f", "index": 1 },
+              "none": { "text": "No alert", "color": "#2a9d8f", "index": 2 } } }
+          ],
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "#2a9d8f", "value": null } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "/^Status$/", "values": false } },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "SELECT attrvalue AS \"Status\" FROM falldetection.fallalert WHERE attrname = 'status' AND entityid = 'urn:ngsi-ld:FallAlert:${device}' ORDER BY recvtimets::bigint DESC LIMIT 1"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Which fall alerts happened?",
+      "description": "Each alert's latest recorded state, from the FallAlert history (one row per alertId).",
+      "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 13 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": { "showHeader": true },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "digitaltwin-postgres" },
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "WITH n AS (SELECT recvtimets::bigint AS ts, max(attrvalue) FILTER (WHERE attrname = 'alertId') AS alert_id, max(attrvalue) FILTER (WHERE attrname = 'status') AS status, max(attrvalue) FILTER (WHERE attrname = 'dateIssued') AS issued, max(attrvalue) FILTER (WHERE attrname = 'dateAcknowledged') AS acknowledged, max(attrvalue) FILTER (WHERE attrname = 'predictionCount') AS windows, max(attrvalue) FILTER (WHERE attrname = 'peakScore') AS peak FROM falldetection.fallalert WHERE entityid = 'urn:ngsi-ld:FallAlert:${device}' AND recvtimets::bigint BETWEEN $__unixEpochFrom()::bigint * 1000 AND $__unixEpochTo()::bigint * 1000 GROUP BY recvtimets), latest AS (SELECT DISTINCT ON (alert_id) * FROM n WHERE alert_id IS NOT NULL AND alert_id NOT IN ('', 'null') ORDER BY alert_id, ts DESC) SELECT issued AS \"Issued\", status AS \"Status\", CASE WHEN status = 'acknowledged' THEN NULLIF(acknowledged, 'null') END AS \"Acknowledged\", windows AS \"Windows\", peak AS \"Peak P(fall)\", alert_id AS \"Alert\" FROM latest ORDER BY issued DESC"
+        }
+      ]
+    }
+  ]
+}

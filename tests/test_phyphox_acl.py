@@ -54,8 +54,9 @@ def test_phyphox_acl_blocks_are_not_duplicated() -> None:
     assert lines.count("user phyphox-iphone-01") == 1
 
 
-def test_bridge_only_reads_telemetry_and_inference() -> None:
+def test_bridge_reads_telemetry_and_inference_and_announces_alerts() -> None:
     assert acl_for("bridge") == {
         ("read", "fall/v1/devices/+/telemetry"),
         ("read", "fall/v1/devices/+/inference"),
+        ("write", "fall/v1/devices/+/alert"),
     }

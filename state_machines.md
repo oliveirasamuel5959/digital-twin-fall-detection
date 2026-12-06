@@ -38,6 +38,18 @@
 **Guards:** normal predictions never close an alert. After an acknowledgement, a fall prediction from the same boot whose window starts at or before the acknowledged alert's last window end is the same fall and opens nothing. Alerts live in bridge memory only.
 **Source:** `src/digitaltwin/bridge/alerts.py`, `spec/07-digital-twin-avatar.md`.
 
+## FallAlert entity (Orion)
+
+**States:** none, open, acknowledged (the `status` attribute of `urn:ngsi-ld:FallAlert:<device_id>`, one entity per device)
+**Initial:** none, set by `fiware-provision` when it creates the entity (`predictionCount=0`, other attributes null).
+**Transitions:**
+- none → open: the first alert announcement for the device (`alertId`, `dateIssued` set).
+- open → open: the alert is extended; `predictionCount` and `peakScore` change, `alertId` stays.
+- open → acknowledged: acknowledgement in the avatar; `dateAcknowledged` set.
+- acknowledged → open: a new alert, with a new `alertId`; `dateAcknowledged` is cleared (a `null` measure).
+**Guards:** none of its own. The entity mirrors the bridge's fall alert (above) through the `context` service; Orion only stores what arrives. Because the bridge keeps alerts in memory and the alert topic is retained, a bridge restart with an alert open leaves `status=open` until the next alert or acknowledgement for that device.
+**Source:** `src/digitaltwin/context/measures.py` (`alert_measures`), `src/digitaltwin/context/ngsi.py` (`initial_entities`), `spec/08-fiware-context.md`.
+
 ## Avatar pose (frontend)
 
 **States:** offline, still, walking, running, falling, fallen

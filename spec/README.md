@@ -6,7 +6,7 @@ Purpose: index the agreed product scope and the small, independently verifiable 
 
 Specify an MVP that carries iPhone motion telemetry from Phyphox (or simulated telemetry) through MQTT to Python processing, persists samples and predictions in PostgreSQL, and visualizes them in Grafana. The Phyphox path uses a Python producer that polls Phyphox Remote Access over HTTP and publishes the existing canonical telemetry contract: every new sensor reading is fetched, aligned to a fixed 25 Hz grid and timestamped with sensor time. Python 3.13, `uv`, `src/digitaltwin`, Pydantic, async SQLAlchemy, and Docker Compose are required.
 
-The first runtime excludes FIWARE/Orion/Cygnus. The repository currently has no model artifact, scaler, or labeled dataset. Demo mode therefore uses a clearly identified deterministic test detector; real-model mode requires the actual artifact and a versioned contract manifest and must fail clearly when either is absent.
+The first runtime excludes FIWARE/Orion/Cygnus; they are added later as an opt-in context layer beside the pipeline (spec/08, ADR 0003). The repository currently has no model artifact, scaler, or labeled dataset. Demo mode therefore uses a clearly identified deterministic test detector; real-model mode requires the actual artifact and a versioned contract manifest and must fail clearly when either is absent.
 
 ## Phases
 
@@ -18,6 +18,7 @@ The first runtime excludes FIWARE/Orion/Cygnus. The repository currently has no 
 6. [Phyphox iOS HTTP source](05-phyphox-mqtt-source.md) — Remote Access `/get` polling, strict six-axis validation, approximate receive-time timestamps, target poll rate, and producer MQTT permissions; ESP32 firmware is deferred.
 7. [End-to-end verification](06-end-to-end-verification.md) — acceptance matrix and implementation order.
 8. [Digital-twin avatar](07-digital-twin-avatar.md) — read-only bridge (activity estimate, presence, fall alerts over SSE) and the 3D avatar frontend that mirrors them.
+9. [FIWARE context layer](08-fiware-context.md) — opt-in profile: device presence, wearer activity, latest prediction and fall alerts into Orion via IoT Agent JSON; Cygnus history in PostgreSQL; a Context History dashboard.
 
 ## Cross-phase decisions
 
@@ -29,4 +30,4 @@ The first runtime excludes FIWARE/Orion/Cygnus. The repository currently has no 
 
 ## Implementation status
 
-The implementation has progressed beyond specifications-only: domain contracts, simulator/runtime, durable ingest, and windowing/inference are present in the repository. Grafana provisioning and the first dashboard are implemented in this phase; see `04-observability-dashboard.md`. The Phyphox HTTP producer is implemented and covered by automated tests; its live iPhone bench checks are pending. ESP32/MPU6050 support is deferred, and full integrated acceptance remains outstanding. Model accuracy evaluation remains blocked until a real artifact, preprocessing/scaler, and labeled evaluation data are provided.
+The implementation has progressed beyond specifications-only: domain contracts, simulator/runtime, durable ingest, and windowing/inference are present in the repository. Grafana provisioning and the first dashboard are implemented in this phase; see `04-observability-dashboard.md`. The Phyphox HTTP producer is implemented and covered by automated tests; its live iPhone bench checks are pending. ESP32/MPU6050 support is deferred, and full integrated acceptance remains outstanding. Model accuracy evaluation remains blocked until a real artifact, preprocessing/scaler, and labeled evaluation data are provided. The FIWARE context layer (spec/08) is implemented behind the `fiware` Compose profile.

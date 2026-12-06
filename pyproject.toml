@@ -28,6 +28,8 @@ digitaltwin-phyphox = "digitaltwin.producers.phyphox:main"
 digitaltwin-replay = "digitaltwin.replay:main"
 digitaltwin-export = "digitaltwin.export:main"
 digitaltwin-bridge = "digitaltwin.bridge.app:main"
+digitaltwin-context = "digitaltwin.context.app:main"
+digitaltwin-fiware-provision = "digitaltwin.context.provision:main"
 
 [project.optional-dependencies]
 lstm = [

@@ -9,6 +9,11 @@ An identity that emits canonical motion telemetry: the simulator, an iPhone runn
 _Avoid_: Client
 <!-- source: spec/00-product-and-domain.md:25 -->
 
+**Wearer**:
+The person who wears a device and whose motion the digital twin mirrors. A wearer's activity estimate and fall alerts are about the wearer; the device is only how they are observed.
+_Avoid_: User, patient, subject
+<!-- source: grilling session 2026-12-05 (FIWARE context model) -->
+
 **Wear position**:
 Where on the body a real device is worn while capturing telemetry. The LSTM detector's recordings and live use assume the phone is worn at the waist; telemetry captured in another wear position is not comparable.
 _Avoid_: Placement, mount

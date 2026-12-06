@@ -229,3 +229,5 @@ docker/postgres/data/
 
 # Exported bench recordings (real-person motion data; kept local)
 data/bench/
+
+aulas/

@@ -74,6 +74,7 @@ services:
       PGUSER: ${POSTGRES_USER:-digitaltwin}
       PGPASSWORD: ${POSTGRES_PASSWORD:-digitaltwin}
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-replace-with-a-local-password}
+      CYGNUS_DB_PASSWORD: ${CYGNUS_DB_PASSWORD:-replace-with-a-local-cygnus-password}
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - psql -v ON_ERROR_STOP=1 -v database_name="$${PGDATABASE}" -f /provision/grafana-reader.sql
@@ -200,7 +201,127 @@ services:
     command: ["digitaltwin-phyphox"]
     restart: unless-stopped
 
+  # --- FIWARE context layer (spec/08): opt-in with --profile fiware --------------------------
+  mongo-db:
+    image: mongo:6.0
+    profiles: ["fiware"]
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  orion:
+    image: quay.io/fiware/orion:4.1.0
+    profiles: ["fiware"]
+    restart: unless-stopped
+    depends_on:
+      mongo-db:
+        condition: service_healthy
+    command: ["-dbURI", "mongodb://mongo-db:27017", "-logLevel", "INFO"]
+    ports:
+      - "127.0.0.1:${ORION_PORT:-1026}:1026"
+
+  iot-agent:
+    image: quay.io/fiware/iotagent-json:3.7.0
+    profiles: ["fiware"]
+    restart: unless-stopped
+    depends_on:
+      mongo-db:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+      orion:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${IOTA_NORTH_PORT:-4041}:4041"
+    environment:
+      IOTA_CB_HOST: orion
+      IOTA_CB_PORT: "1026"
+      IOTA_CB_NGSI_VERSION: v2
+      IOTA_NORTH_PORT: "4041"
+      IOTA_PROVIDER_URL: http://iot-agent:4041
+      IOTA_REGISTRY_TYPE: mongodb
+      IOTA_MONGO_HOST: mongo-db
+      IOTA_MONGO_PORT: "27017"
+      IOTA_MONGO_DB: iotagentjson
+      IOTA_DEFAULT_RESOURCE: /iot/json
+      IOTA_TIMESTAMP: "true"
+      IOTA_AUTOCAST: "true"
+      IOTA_MQTT_HOST: mosquitto
+      IOTA_MQTT_PORT: "1883"
+      IOTA_MQTT_USERNAME: ${IOTA_MQTT_USERNAME:-iotagent}
+      IOTA_MQTT_PASSWORD: ${IOTA_MQTT_PASSWORD:-iotagent-dev-password}
+      IOTA_MQTT_QOS: "1"
+      # MQTT is the only transport here; without this the AMQP binding retries localhost:5672 forever.
+      IOTA_AMQP_DISABLED: "true"
+      IOTA_LOG_LEVEL: INFO
+
+  cygnus:
+    image: quay.io/fiware/cygnus-ngsi:3.11.0
+    profiles: ["fiware"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      grafana-db-setup:
+        condition: service_completed_successfully
+    environment:
+      CYGNUS_POSTGRESQL_HOST: postgres
+      CYGNUS_POSTGRESQL_PORT: "5432"
+      CYGNUS_POSTGRESQL_DATABASE: ${POSTGRES_DB:-digitaltwin}
+      CYGNUS_POSTGRESQL_USER: cygnus
+      CYGNUS_POSTGRESQL_PASS: ${CYGNUS_DB_PASSWORD:-replace-with-a-local-cygnus-password}
+      CYGNUS_POSTGRESQL_DATA_MODEL: dm-by-entity-type
+      CYGNUS_POSTGRESQL_ATTR_PERSISTENCE: row
+      CYGNUS_POSTGRESQL_ENABLE_LOWERCASE: "true"
+      CYGNUS_POSTGRESQL_ENABLE_ENCODING: "false"
+      CYGNUS_LOG_LEVEL: INFO
+
+  # One-shot: IoT Agent group and devices, initial entities, Cygnus subscriptions (idempotent).
+  fiware-provision:
+    build: .
+    profiles: ["fiware"]
+    depends_on:
+      orion:
+        condition: service_started
+      iot-agent:
+        condition: service_started
+    environment:
+      DIGITALTWIN_ORION_URL: http://orion:1026
+      DIGITALTWIN_IOT_AGENT_URL: http://iot-agent:4041
+      DIGITALTWIN_CYGNUS_NOTIFY_URL: ${CYGNUS_NOTIFY_URL:-http://cygnus:5055/notify}
+      DIGITALTWIN_CONTEXT_CONFIG_PATH: /config/context.yaml
+    volumes:
+      - ./configs/context.yaml:/config/context.yaml:ro
+    command: ["digitaltwin-fiware-provision"]
+    restart: "no"
+
+  # Twin context -> IoT Agent JSON measures, only on change (spec/08).
+  context:
+    build: .
+    profiles: ["fiware"]
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      fiware-provision:
+        condition: service_completed_successfully
+    environment:
+      DIGITALTWIN_MQTT_HOST: mosquitto
+      DIGITALTWIN_MQTT_PORT: "1883"
+      DIGITALTWIN_CONTEXT_MQTT_USERNAME: ${CONTEXT_MQTT_USERNAME:-context}
+      DIGITALTWIN_CONTEXT_MQTT_PASSWORD: ${CONTEXT_MQTT_PASSWORD:-context-dev-password}
+      DIGITALTWIN_CONTEXT_CONFIG_PATH: /config/context.yaml
+    volumes:
+      - ./configs/context.yaml:/config/context.yaml:ro
+    command: ["digitaltwin-context"]
+    restart: unless-stopped
+
 volumes:
   mosquitto_data:
   postgres_data:
   grafana_data:
+  mongo_data:

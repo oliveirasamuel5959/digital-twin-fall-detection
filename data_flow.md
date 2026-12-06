@@ -57,3 +57,28 @@
 **Transformations:** Validate both payload contracts against their topics; follow one device (configured, or the first to send while none is online and no alert is open); presence from receive time (offline after 3 s of silence); activity estimate from the std of acceleration magnitude over 2 s; fall alerts opened and extended by fall predictions, closed only by acknowledgement; broadcast the whole snapshot on every change, latest-wins per viewer. Nothing is persisted.
 **Shape at each step:** MQTT JSON → `TelemetrySample` / `InferenceResult` → `Twin` state → snapshot JSON `{device_id, online, activity, alert}` → SSE `twin` event → avatar pose (frontend reducer).
 **Source:** `src/digitaltwin/bridge/`, `frontend/src/avatar/machine.ts`, `spec/07-digital-twin-avatar.md`.
+Alert changes (opened, extended, acknowledged) are also published as `FallAlertEvent` at QoS 1, retained, on `fall/v1/devices/{device_id}/alert` (`publish_alert_events` in `src/digitaltwin/bridge/app.py`); a failed publish is logged and retried on the next change or reconnect.
+
+## Twin context to Orion (FIWARE profile)
+
+**Source:** MQTT `fall/v1/devices/+/telemetry`, `fall/v1/devices/+/inference` and `fall/v1/devices/+/alert` (retained), read by the `context` identity.
+**Sink:** MQTT `/json/falltwin/<iot device id>/attrs` at QoS 1 → IoT Agent JSON → Orion entities `Device`, `Person` and `FallAlert` (tenant `falldetection`, path `/`).
+**Transformations:** Validate each payload against its topic; ignore devices missing from `configs/context.yaml` (logged once). Per configured device: presence from receive time (offline after 3 s of silence, checked by a ticker), activity from the bridge's estimator, the latest prediction's fields, the latest alert. Publish only measures whose value changed since the last publish to that IoT device; on every (re)connection publish everything once (full resync). The IoT Agent maps object ids to attributes (each provisioned with `skipValue: "__never-skip__"`, so a `null` measure clears its attribute) and upserts Orion. Alert DateTimes go out with millisecond precision. Nothing is persisted by the service.
+**Shape at each step:** MQTT JSON → `TelemetrySample` / `InferenceResult` / `FallAlertEvent` → `ContextState` → `Update(iot_id, measures)` → measures JSON (e.g. `{"p": 0.12}`) → NGSI-v2 attributes on the entity.
+**Source:** `src/digitaltwin/context/` (`app.py`, `state.py`, `measures.py`), `configs/context.yaml`, `spec/08-fiware-context.md`.
+
+## FIWARE provisioning
+
+**Source:** `configs/context.yaml` and the fixed tenant and apikey, read by the one-shot `fiware-provision`.
+**Sink:** IoT Agent service group and devices (in MongoDB), initial Orion entities, three Orion subscriptions.
+**Transformations:** Wait up to 180 s for Orion `/version` and the IoT Agent `/iot/about`; create the service group; create three IoT devices per configured device, one request each, all carrying the apikey; create each entity with its before-traffic values; create each subscription whose description does not exist yet. Existing items (409, Orion's 422 "Already Exists") count as success and are never updated.
+**Shape at each step:** `ContextDevice` → IoT Agent / NGSI-v2 JSON payloads (`ngsi.py`) → HTTP POST.
+**Source:** `src/digitaltwin/context/ngsi.py`, `src/digitaltwin/context/provision.py`.
+
+## Context history to Grafana
+
+**Source:** Orion entity changes in tenant `falldetection`.
+**Sink:** PostgreSQL schema `falldetection`, tables `device`, `person`, `fallalert`; the *Fall Detection — Context History (FIWARE)* dashboard.
+**Transformations:** Three subscriptions (one per entity type, no throttling) notify `http://cygnus:5055/notify` in normalized format; the Device subscription sends only changed attributes, Person and FallAlert send all theirs. Cygnus (`dm-by-entity-type`, row persistence, lowercase) writes one text row per attribute per notification as the `cygnus` role. Grafana reads them as `grafana_reader`, casting `recvtimets::bigint` for time and `attrvalue::numeric` for scores, and pivots FallAlert rows per notification into one row per alert. A notification sent while Cygnus is down is lost.
+**Shape at each step:** Orion notification JSON → Cygnus row `(recvtimets, recvtime, fiwareservicepath, entityid, entitytype, attrname, attrtype, attrvalue, attrmd)`, all `text`, `null` as `'null'` → Grafana panels.
+**Source:** `src/digitaltwin/context/ngsi.py` (`subscriptions`), `docker-compose.yaml` (`cygnus`), `docker/postgres/grafana-reader.sql`, `grafana/dashboards/fiware-context-history.json`.

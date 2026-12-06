@@ -1,0 +1,45 @@
+# FIWARE context layer (spec/08): inspection requests for the VS Code REST Client or a JetBrains IDE.
+# They mirror the class Postman steps. Start the stack with: docker compose --profile fiware up -d
+
+@orion = http://127.0.0.1:1026
+@iota = http://127.0.0.1:4041
+@service = falldetection
+@path = /
+
+### 1. Orion is up
+GET {{orion}}/version
+
+### 2. IoT Agent service group
+GET {{iota}}/iot/services
+fiware-service: {{service}}
+fiware-servicepath: {{path}}
+
+### 3. IoT Agent devices (three per configured device)
+GET {{iota}}/iot/devices
+fiware-service: {{service}}
+fiware-servicepath: {{path}}
+
+### 4. All entities, compact
+GET {{orion}}/v2/entities?options=keyValues&limit=100
+fiware-service: {{service}}
+fiware-servicepath: {{path}}
+
+### 5. The wearer of a device (relationship child → parent)
+GET {{orion}}/v2/entities?type=Person&q=refDevice==urn:ngsi-ld:Device:phyphox-iphone-01&options=keyValues
+fiware-service: {{service}}
+fiware-servicepath: {{path}}
+
+### 6. Devices whose latest prediction flags a fall
+GET {{orion}}/v2/entities?type=Device&q=fallDetected==true&attrs=fallScore,modelVersion&options=keyValues
+fiware-service: {{service}}
+fiware-servicepath: {{path}}
+
+### 7. Open fall alerts
+GET {{orion}}/v2/entities?type=FallAlert&q=status==open&options=keyValues
+fiware-service: {{service}}
+fiware-servicepath: {{path}}
+
+### 8. Subscriptions and their delivery status (timesSent, lastSuccessCode, failsCounter)
+GET {{orion}}/v2/subscriptions
+fiware-service: {{service}}
+fiware-servicepath: {{path}}
