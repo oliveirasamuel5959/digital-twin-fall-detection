@@ -150,6 +150,49 @@ Known biases, stated in every `summary.md`:
 - The producer resamples onto a fixed 25 Hz grid, so the Δ`event_time` distribution is narrow by construction (see F1).
 - Live fall onsets come from a key press, which is accurate to about 0.5 s.
 
+## Running a bench
+
+These are the **planned** commands. The probe, sampler and report (I1, I4, I6) do not exist yet, so their flags are the intended interface and the I7 guide records the final form. Every bench uses one folder name, `<YYYY-MM-DD>-<scenario>[-r<n>]`, for example `2026-12-08-s1-r1`; it is shared by the raw folder and the report folder.
+
+**1. Prepare** (once per bench):
+
+```bash
+docker compose down
+docker compose up -d --build                      # add --profile fiware for S5 with FIWARE
+export BENCH=2026-12-08-s1-r1
+mkdir -p data/bench/$BENCH
+git rev-parse --short HEAD > data/bench/$BENCH/commit.txt
+```
+
+Set `DIGITALTWIN_MODEL_MODE` in `.env` to `demo` (S1) or `real` (S2 real, S3–S5) before `up`, as in [guide 3](../docs/guides/03-real-mode-lstm.md).
+
+**2. Start collection** while the project runs, each in its own terminal:
+
+```bash
+uv run digitaltwin-probe --out data/bench/$BENCH/            # I1: writes probe.jsonl
+./scripts/sample-docker-stats.sh data/bench/$BENCH/          # I6: writes resources.csv
+```
+
+**3. Run the workload:**
+
+| Id | Command |
+| --- | --- |
+| S1 | `uv run digitaltwin-simulate --sample-rate-hz 25 --labels-out data/bench/$BENCH/labels.jsonl` (on the host, so the labels land in the bench folder; see [guide 6](../docs/guides/06-development-and-tests.md)) |
+| S2 | the S1 command with `--sample-rate-hz 50`, then `100`, each in its own bench folder |
+| S3 | `uv run digitaltwin-replay ../fall-anomaly-detection/sensor_output/sensor_data_fall_<n>.csv` for n = 2, 3, 4, 6 |
+| S4 | `uv run digitaltwin-replay ../fall-anomaly-detection/sensor_output/sensor_data_normal.csv` |
+| S5 | `docker compose --profile phyphox up -d --build phyphox-producer` ([guide 4](../docs/guides/04-phyphox-live.md)); in the probe terminal, press **Enter** at the start of each fall |
+
+**4. Stop collection** after the last prediction is delivered (`docker compose logs worker` shows no new windows): Ctrl-C in both collection terminals.
+
+**5. Generate the report:**
+
+```bash
+uv run digitaltwin-metrics-report data/bench/$BENCH/      # I4: writes docs/bench/$BENCH/
+```
+
+**6. Commit** `docs/bench/$BENCH/` only. `data/bench/` stays local; it is already in `.gitignore`.
+
 ## Instrumentation to build
 
 Each item is a separate later task with its own tests.
@@ -170,6 +213,14 @@ Each item is a separate later task with its own tests.
   - Bar chart: predictions per minute.
   - Table: outbox delay (p50 / p95).
 - **I6 — Resource sampler**: `scripts/sample-docker-stats.sh` runs `docker stats --no-stream` every 5 s into `data/bench/<…>/resources.csv`.
+- **I7 — Guide** `docs/guides/08-metrics-bench.md`, in the style of guides 01–07, listed in `docs/guides/README.md`. Written together with I1–I6, it walks an operator through one bench from start to finish:
+  1. preparing the stack and the bench folder;
+  2. starting the probe and the resource sampler while the project runs;
+  3. running each workload S1–S5, including how to mark falls with the Enter key during S5;
+  4. stopping collection;
+  5. generating the report;
+  6. where every output lands and which files to commit;
+  7. troubleshooting: an empty `probe.jsonl`, the probe being denied by the broker ACL, the SSE stream not connecting, and a missing `inference_ms`.
 
 ## Plots
 
@@ -191,8 +242,22 @@ Plots are PNG (matplotlib), have units on every axis, and state the scenario, N 
 
 ## Results layout
 
-- Raw files go to `data/bench/<YYYY-MM-DD>-<scenario>/` (`probe.jsonl`, `resources.csv`, `labels.jsonl`). This folder is git-ignored.
-- Committed output goes to `docs/bench/<YYYY-MM-DD>-<scenario>/`: the PNGs and `summary.md`. `summary.md` holds a "Resultados medidos" table (metric, p50, p95, p99, max, N, target, pass/fail), the run's commit and mode, and the known biases.
+Each bench writes into two folders with the same name:
+
+```
+data/bench/<YYYY-MM-DD>-<scenario>[-r<n>]/      raw, git-ignored, kept locally
+├── commit.txt        git commit of the run
+├── probe.jsonl       I1: every MQTT, SSE and marker record
+├── resources.csv     I6: docker stats every 5 s
+└── labels.jsonl      simulator ground truth (S1, S2 only)
+
+docs/bench/<YYYY-MM-DD>-<scenario>[-r<n>]/      report, committed
+├── summary.md        "Resultados medidos" table, targets pass/fail, commit, mode, known biases
+├── metrics.csv       one row per metric: name, unit, p50, p95, p99, max, mean, N
+├── P1-rate.png … P11-ram.png                   plots of §Plots that apply to the scenario
+```
+
+`summary.md` holds a "Resultados medidos" table (metric, p50, p95, p99, max, N, target, pass/fail), the run's commit and mode, and the known biases. `metrics.csv` holds the same numbers, so the report can be rebuilt into the PEL220 article's tables. A scenario's median across its repetitions goes in `docs/bench/<YYYY-MM-DD>-<scenario>/summary.md`, the folder without `-r<n>`.
 
 ## Out of scope
 
@@ -203,10 +268,11 @@ Plots are PNG (matplotlib), have units on every axis, and state the scenario, N 
 
 ## Acceptance
 
-1. **Instrumented:** I1–I3 and I6 exist with tests. A probe run records `mqtt`, `sse` and `marker` records, and new predictions carry `inference_ms`.
+1. **Instrumented:** I1–I3 and I6 exist with tests, and the I7 guide is published. A probe run records `mqtt`, `sse` and `marker` records, and new predictions carry `inference_ms`.
 2. **Reproducible report:** for any one scenario run, `digitaltwin-metrics-report` computes every metric of F1–F7 that applies to it with no manual steps, and writes the plots and `summary.md`.
 3. **Plots:** across S1–S5, all of P1–P11 are produced.
 4. **Latency table:** `summary.md` lists N, p50, p95, p99 and max for every hop in F3.
 5. **Targets:** `summary.md` marks pass or fail for the five targets: rate ≥ 24 Hz; inference p95 < 100 ms; pipeline latency p95 < 500 ms; detection latency ≤ 28 s; Cygnus rows/h at most a few thousand.
 6. **Closes earlier open items:** the S5 results replace the outdated figures in `docs/bench/phyphox-live-lstm-2026-12-05.md`, give the verdict for spec/05's "done when", and close spec/08 acceptance 8.
 7. **Dashboard:** I5 shows rate, inference time and window close → prediction latency during a live run without query errors.
+8. **Documented:** following `docs/guides/08-metrics-bench.md` on a fresh clone, with the stack running, produces `docs/bench/<…>/summary.md`, `metrics.csv` and the scenario's plots, without steps that are not in the guide.
