@@ -84,6 +84,26 @@ A notice opened by a prediction that flags a fall. It stays open, collecting any
 _Avoid_: Fall event, confirmed fall, alarm
 <!-- source: spec/07-digital-twin-avatar.md -->
 
+**Hop latency**:
+The delay across one link of the pipeline, such as a sample's insertion after it was sensed or a prediction's delivery to the broker after it was saved.
+_Avoid_: Lag
+<!-- source: spec/09-metrics-and-evaluation.md -->
+
+**Pipeline latency**:
+The time from the moment the last sample of an inference window was sensed to the moment that window's prediction reaches a twin client: the delay "from the fact to the screen". A property of the system, not of the model.
+_Avoid_: End-to-end latency (ambiguous), delay
+<!-- source: spec/09-metrics-and-evaluation.md -->
+
+**Detection latency**:
+The time from the real onset of a fall to the opening of its fall alert. It includes waiting for an inference window to contain the fall, so it is dominated by window length and stride, not by the network.
+_Avoid_: Response time, end-to-end latency
+<!-- source: spec/09-metrics-and-evaluation.md -->
+
+**Inference time**:
+The wall time a detector takes to score one inference window.
+_Avoid_: Model latency
+<!-- source: spec/09-metrics-and-evaluation.md -->
+
 **Avatar**:
 The twin's visual body for one device. While no fall alert is open its posture follows the activity estimate; while one is open it lies fallen. It is offline when the device stops sending telemetry.
 _Avoid_: Character, model (overloaded with the LSTM)

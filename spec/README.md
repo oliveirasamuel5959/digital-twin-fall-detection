@@ -19,6 +19,7 @@ The first runtime excludes FIWARE/Orion/Cygnus; they are added later as an opt-i
 7. [End-to-end verification](06-end-to-end-verification.md) — acceptance matrix and implementation order.
 8. [Digital-twin avatar](07-digital-twin-avatar.md) — read-only bridge (activity estimate, presence, fall alerts over SSE) and the 3D avatar frontend that mirrors them.
 9. [FIWARE context layer](08-fiware-context.md) — opt-in profile: device presence, wearer activity, latest prediction and fall alerts into Orion via IoT Agent JSON; Cygnus history in PostgreSQL; a Context History dashboard.
+10. [Metrics and evaluation](09-metrics-and-evaluation.md) — acquisition rate, payload and volume per topic, hop/pipeline/detection latency (p50/p95/p99), inference time, detection quality, FIWARE context cost and resources; workloads, plots and targets for the PEL220 report.
 
 ## Cross-phase decisions
 
@@ -30,4 +31,4 @@ The first runtime excludes FIWARE/Orion/Cygnus; they are added later as an opt-i
 
 ## Implementation status
 
-The implementation has progressed beyond specifications-only: domain contracts, simulator/runtime, durable ingest, and windowing/inference are present in the repository. Grafana provisioning and the first dashboard are implemented in this phase; see `04-observability-dashboard.md`. The Phyphox HTTP producer is implemented and covered by automated tests; its live iPhone bench checks are pending. ESP32/MPU6050 support is deferred, and full integrated acceptance remains outstanding. Model accuracy evaluation remains blocked until a real artifact, preprocessing/scaler, and labeled evaluation data are provided. The FIWARE context layer (spec/08) is implemented behind the `fiware` Compose profile.
+The implementation has progressed beyond specifications-only: domain contracts, simulator/runtime, durable ingest, and windowing/inference are present in the repository. Grafana provisioning and the first dashboard are implemented in this phase; see `04-observability-dashboard.md`. The Phyphox HTTP producer is implemented and covered by automated tests; its live iPhone bench checks are pending. ESP32/MPU6050 support is deferred, and full integrated acceptance remains outstanding. Model accuracy evaluation remains blocked until a real artifact, preprocessing/scaler, and labeled evaluation data are provided. The FIWARE context layer (spec/08) is implemented behind the `fiware` Compose profile. The metrics and evaluation plan (spec/09) is specified; its instrumentation (probe, `inference_ms`, report, metrics dashboard) is not yet built.
