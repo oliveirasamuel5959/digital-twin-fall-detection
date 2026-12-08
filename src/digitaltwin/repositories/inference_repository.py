@@ -86,11 +86,13 @@ class InferenceRepository:
             )
             return set(result.all())
 
-    async def save_prediction(self, result: InferenceResult, topic: str) -> bool:
+    async def save_prediction(
+        self, result: InferenceResult, topic: str, inference_ms: float | None = None
+    ) -> bool:
         values = result.model_dump(exclude={"schema_version"})
         statement = (
             pg_insert(PredictionRecord)
-            .values(**values, created_at=datetime.now(UTC))
+            .values(**values, created_at=datetime.now(UTC), inference_ms=inference_ms)
             .on_conflict_do_nothing(
                 index_elements=[
                     PredictionRecord.device_id,

@@ -1,3 +1,4 @@
+import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID
@@ -90,7 +91,7 @@ class FakeInferenceRepository:
     async def predicted_window_identities(self, model_version, stream=None):
         return self.existing
 
-    async def save_prediction(self, result, topic):
+    async def save_prediction(self, result, topic, inference_ms=None):
         self.saved.append((result, topic))
         return True
 
@@ -285,3 +286,24 @@ async def test_overlapping_recovery_matches_incremental_processing(session_facto
 
     assert count == 0
     assert await predicted_windows(session_factory) == incremental
+
+
+async def test_each_prediction_records_how_long_the_detector_took(session_factory):
+    class SlowDetector:
+        model_version = "slow-v1"
+
+        def predict(self, window):
+            time.sleep(0.02)
+            return build_detector("demo").predict(window).__class__(
+                label=False, score=0.1, model_version=self.model_version, mode="demo"
+            )
+
+    sample_repository = SampleRepository(session_factory)
+    for seq in range(4):
+        await sample_repository.insert(sample(seq))
+
+    await process_available_windows(InferenceRepository(session_factory), SlowDetector(), 4)
+
+    async with session_factory() as session:
+        elapsed = (await session.scalars(select(PredictionRecord.inference_ms))).one()
+    assert 20 <= elapsed < 1000

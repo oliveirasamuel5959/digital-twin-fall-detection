@@ -26,6 +26,8 @@ CONTEXT_USER="${CONTEXT_MQTT_USERNAME:-context}"
 CONTEXT_PASS="${CONTEXT_MQTT_PASSWORD:-context-dev-password}"
 IOTA_USER="${IOTA_MQTT_USERNAME:-iotagent}"
 IOTA_PASS="${IOTA_MQTT_PASSWORD:-iotagent-dev-password}"
+PROBE_USER="${PROBE_MQTT_USERNAME:-probe}"
+PROBE_PASS="${PROBE_MQTT_PASSWORD:-probe-dev-password}"
 
 mkdir -p docker/mosquitto
 
@@ -42,9 +44,10 @@ docker run --rm \
          mosquitto_passwd -b /work/passwd.new '${BRIDGE_USER}' '${BRIDGE_PASS}' && \
          mosquitto_passwd -b /work/passwd.new '${CONTEXT_USER}' '${CONTEXT_PASS}' && \
          mosquitto_passwd -b /work/passwd.new '${IOTA_USER}' '${IOTA_PASS}' && \
+         mosquitto_passwd -b /work/passwd.new '${PROBE_USER}' '${PROBE_PASS}' && \
          chown 1883:1883 /work/passwd.new && \
          chmod 644 /work/passwd.new && \
          mv -f /work/passwd.new /work/passwd"
 
-echo "Wrote docker/mosquitto/passwd (worker, ${DEV_USER}, ${PHYPHOX_USER}, ${BRIDGE_USER}, ${CONTEXT_USER}, ${IOTA_USER}; readable by the mosquitto user)."
+echo "Wrote docker/mosquitto/passwd (worker, ${DEV_USER}, ${PHYPHOX_USER}, ${BRIDGE_USER}, ${CONTEXT_USER}, ${IOTA_USER}, ${PROBE_USER}; readable by the mosquitto user)."
 echo "If you add devices, edit docker/mosquitto/acl.conf and re-run this script."

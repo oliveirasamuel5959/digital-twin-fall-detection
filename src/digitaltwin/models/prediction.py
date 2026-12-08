@@ -45,3 +45,5 @@ class PredictionRecord(Base):
     mode: Mapped[str] = mapped_column(String(16))  # "demo" | "real"
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Wall time of detector.predict (spec/09); null for rows from before it was measured.
+    inference_ms: Mapped[float | None] = mapped_column(Float, nullable=True)

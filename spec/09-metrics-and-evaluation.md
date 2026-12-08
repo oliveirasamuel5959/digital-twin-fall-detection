@@ -52,7 +52,7 @@ Notation: percentiles are reported as p50 / p95 / p99 / max with N. "Probe" mean
 | Breaks | skipped `seq` within a boot (a producer break skips one) | SQL / Probe | count, per hour | P1 markers | report |
 | Duplicates | telemetry messages with a `(device_id, boot_id, seq)` already seen | Probe | count | — | report (QoS 1 allows them; the DB absorbs them) |
 | Received / expected | stored samples ÷ (rate × run duration) | SQL | % | — | report |
-| Failed polls | producer's 10 s rate log line | producer log | count | — | report |
+| Failed polls | producer's 10 s rate log line, read by hand (the report does not compute it) | producer log | count | — | report |
 
 `event_time` sits on the producer's resampled 25 Hz grid, so its Δ is close to 40 ms by construction. Arrival jitter is the honest view of the network.
 
@@ -79,8 +79,8 @@ Each row is one hop; every row reports p50 / p95 / p99 / max / mean / N.
 | Window close → prediction | `prediction.created_at − window_end_utc` | SQL `prediction` | P5, P6 | report |
 | Outbox delay | `outbox_message.delivered_at − outbox_message.created_at` | SQL `outbox_message` | P5, P6 | report |
 | Prediction → probe (MQTT) | probe `recv_ns` of the inference message − `prediction.created_at`, joined on `prediction_id` | Probe + SQL | P5, P6 | report |
-| **Pipeline latency** | probe SSE arrival of the snapshot that reflects the prediction − `window_end_utc` | Probe + SQL | P5, P6 | **p95 < 500 ms** |
-| Context → Cygnus (FIWARE) | `recvtimets − TimeInstant` of the same attribute update | SQL `falldetection.*` | P5 | report |
+| **Pipeline latency** | probe SSE arrival of the snapshot that reflects the prediction − `window_end_utc`; fall predictions only, since no other prediction changes the snapshot | Probe + SQL | P5, P6 | **p95 < 500 ms** |
+| Context → Cygnus (FIWARE) | `recvtimets −` the newest `TimeInstant` in the notification (unchanged attributes keep older stamps) | SQL `falldetection.*` | P5 | report |
 
 The window-close → prediction hop includes waiting for the worker to see the window's last sample and the inference time (F4); it is the gap between "fact sensed" and "fact decided".
 
@@ -111,8 +111,8 @@ Report next to these, as context: the model's offline validation accuracy (0.890
 | Metric | Definition / formula | Source | Unit | Plot | Target |
 | --- | --- | --- | --- | --- | --- |
 | NGSI amplification | Orion entity body (`GET /v2/entities/<id>`, keyValues and normalized) bytes ÷ `/json/.../attrs` payload bytes | curl + Probe | × | P3 | report, compared with Aula 06's ≈ 20× |
-| Rows per hour | `count(*)` per `falldetection` table for the run, scaled to one hour | SQL | rows/h | P10 | **at most a few thousand** (closes spec/08 acceptance 8; counterfactual ≈ 540,000 with raw samples) |
-| Notification loss | `timesSent` delta per subscription over the run − rows stored for that entity type | Orion `GET /v2/subscriptions` + SQL | count | — | 0 |
+| Rows per hour | `count(*)` per `falldetection` table for the run, scaled to one hour | SQL | rows/h | P10 | **at most 5,000** (closes spec/08 acceptance 8; counterfactual ≈ 540,000 with raw samples) |
+| Notification loss | `timesSent` delta per subscription over the run − notifications stored (distinct entity and `recvtimets`) for that entity type | Orion `GET /v2/subscriptions` + SQL | count | — | 0 |
 | Context lag | Context → Cygnus hop of F3 | SQL | ms | P5 | report |
 
 ### F7 — Resources
@@ -127,15 +127,17 @@ Report next to these, as context: the model's offline validation accuracy (0.890
 
 | Id | Workload | Mode | Families | Ground truth | Duration × repetitions |
 | --- | --- | --- | --- | --- | --- |
-| S1 | `digitaltwin-simulate --sample-rate-hz 25` | demo | F1–F4, F7 | `--labels-out` JSONL | ≥ 5 min × 3 |
+| S1 | `digitaltwin-simulate --realtime --sample-rate-hz 25` | demo | F1–F4, F7 | `--labels-out` JSONL | ≥ 5 min × 3 |
 | S2 | simulator at 50 and 100 Hz (stress) | demo and real | F1–F4, F7 | `--labels-out` | ≥ 5 min × 3 per rate |
-| S3 | `digitaltwin-replay` of `sensor_data_fall_{2,3,4,6}.csv` | real | F3–F5 | fall segments of each CSV | whole file × 3 |
+| S3 | `digitaltwin-replay` of `sensor_data_fall_{2,3,4,6}.csv` | real | F3–F5 | onsets noted by hand in `onsets.txt` (the CSVs carry no labels) | whole file × 3 |
 | S4 | `digitaltwin-replay` of `sensor_data_normal.csv` | real | F5 (false alerts) | none: every alert is false | whole file × 3 |
 | S5 | live iPhone through the Phyphox producer: 5 falls onto a mattress (spec/05 protocol) plus normal activity; run once without and once with `--profile fiware` | real | F1–F7 | operator markers (probe Enter key) | ≥ 10 min × 3 |
 
 The CSVs are in the sibling repository `fall-anomaly-detection/sensor_output/`. Ground truth, whether from labels, CSV segments or markers, stays in the bench files. It is never published as telemetry (cross-phase decision in the [index](README.md)).
 
 ## Run protocol and statistics
+
+Message rates, volumes and rows per hour are scaled over the workload itself (first to last telemetry message), not the idle time around it. A fall counts as detected when the screen changes within window + stride + 2 s of its onset, and before the next onset.
 
 1. Start from a fresh stack (`docker compose down`, then `up -d --build`, plus the scenario's profile). Record the git commit, model mode and `model_version`.
 2. Start the probe (I1) and the resource sampler (I6) before the workload; stop them after the last prediction is delivered.
@@ -152,46 +154,7 @@ Known biases, stated in every `summary.md`:
 
 ## Running a bench
 
-These are the **planned** commands. The probe, sampler and report (I1, I4, I6) do not exist yet, so their flags are the intended interface and the I7 guide records the final form. Every bench uses one folder name, `<YYYY-MM-DD>-<scenario>[-r<n>]`, for example `2026-12-08-s1-r1`; it is shared by the raw folder and the report folder.
-
-**1. Prepare** (once per bench):
-
-```bash
-docker compose down
-docker compose up -d --build                      # add --profile fiware for S5 with FIWARE
-export BENCH=2026-12-08-s1-r1
-mkdir -p data/bench/$BENCH
-git rev-parse --short HEAD > data/bench/$BENCH/commit.txt
-```
-
-Set `DIGITALTWIN_MODEL_MODE` in `.env` to `demo` (S1) or `real` (S2 real, S3–S5) before `up`, as in [guide 3](../docs/guides/03-real-mode-lstm.md).
-
-**2. Start collection** while the project runs, each in its own terminal:
-
-```bash
-uv run digitaltwin-probe --out data/bench/$BENCH/            # I1: writes probe.jsonl
-./scripts/sample-docker-stats.sh data/bench/$BENCH/          # I6: writes resources.csv
-```
-
-**3. Run the workload:**
-
-| Id | Command |
-| --- | --- |
-| S1 | `uv run digitaltwin-simulate --sample-rate-hz 25 --labels-out data/bench/$BENCH/labels.jsonl` (on the host, so the labels land in the bench folder; see [guide 6](../docs/guides/06-development-and-tests.md)) |
-| S2 | the S1 command with `--sample-rate-hz 50`, then `100`, each in its own bench folder |
-| S3 | `uv run digitaltwin-replay ../fall-anomaly-detection/sensor_output/sensor_data_fall_<n>.csv` for n = 2, 3, 4, 6 |
-| S4 | `uv run digitaltwin-replay ../fall-anomaly-detection/sensor_output/sensor_data_normal.csv` |
-| S5 | `docker compose --profile phyphox up -d --build phyphox-producer` ([guide 4](../docs/guides/04-phyphox-live.md)); in the probe terminal, press **Enter** at the start of each fall |
-
-**4. Stop collection** after the last prediction is delivered (`docker compose logs worker` shows no new windows): Ctrl-C in both collection terminals.
-
-**5. Generate the report:**
-
-```bash
-uv run digitaltwin-metrics-report data/bench/$BENCH/      # I4: writes docs/bench/$BENCH/
-```
-
-**6. Commit** `docs/bench/$BENCH/` only. `data/bench/` stays local; it is already in `.gitignore`.
+The steps and commands are in [guide 8](../docs/guides/08-metrics-bench.md): prepare a fresh stack and a bench folder, start `digitaltwin-probe` and `scripts/sample-docker-stats.sh`, run the workload, stop them, then run `digitaltwin-metrics-report` on one folder or on a scenario's repetitions.
 
 ## Instrumentation to build
 
@@ -213,6 +176,7 @@ Each item is a separate later task with its own tests.
   - Bar chart: predictions per minute.
   - Table: outbox delay (p50 / p95).
 - **I6 — Resource sampler**: `scripts/sample-docker-stats.sh` runs `docker stats --no-stream` every 5 s into `data/bench/<…>/resources.csv`.
+- **Simulator `--realtime`**: publishes at the sample rate, stamped from now. S1 and S2 need it.
 - **I7 — Guide** `docs/guides/08-metrics-bench.md`, in the style of guides 01–07, listed in `docs/guides/README.md`. Written together with I1–I6, it walks an operator through one bench from start to finish:
   1. preparing the stack and the bench folder;
   2. starting the probe and the resource sampler while the project runs;
@@ -249,7 +213,9 @@ data/bench/<YYYY-MM-DD>-<scenario>[-r<n>]/      raw, git-ignored, kept locally
 ├── commit.txt        git commit of the run
 ├── probe.jsonl       I1: every MQTT, SSE and marker record
 ├── resources.csv     I6: docker stats every 5 s
-└── labels.jsonl      simulator ground truth (S1, S2 only)
+├── labels.jsonl      simulator ground truth (S1, S2 only)
+├── onsets.txt        hand-noted fall onsets of a replay (S3)
+└── orion.json        notification counters before and after (FIWARE runs)
 
 docs/bench/<YYYY-MM-DD>-<scenario>[-r<n>]/      report, committed
 ├── summary.md        "Resultados medidos" table, targets pass/fail, commit, mode, known biases

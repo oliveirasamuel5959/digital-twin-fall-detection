@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Iterable
 from uuid import uuid4
 
@@ -56,7 +57,9 @@ async def predict_windows(
         if identity in existing:
             continue
         # Model inference can take tens of milliseconds; keep the MQTT loop responsive.
+        started = time.perf_counter()
         output = await asyncio.to_thread(detector.predict, window)
+        inference_ms = (time.perf_counter() - started) * 1000
         result = InferenceResult(
             schema_version=1,
             prediction_id=uuid4(),
@@ -71,7 +74,9 @@ async def predict_windows(
             model_version=output.model_version,
             mode=output.mode,
         )
-        saved += await repository.save_prediction(result, inference_topic(window.device_id))
+        saved += await repository.save_prediction(
+            result, inference_topic(window.device_id), inference_ms
+        )
     return saved
 
 
