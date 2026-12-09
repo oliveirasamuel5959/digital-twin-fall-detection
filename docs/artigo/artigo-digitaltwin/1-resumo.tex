@@ -1,0 +1,21 @@
+% =============================================================================
+% CAPA: título, autor, resumo e palavras-chave (dentro de \inovacapa).
+\inovacapa{
+\inovatitle{Gêmeo digital para detecção de quedas com smartphone: alerta em 128~ms a 25~Hz}
+
+\autores{Samuel Patrício de Oliveira$^1$}
+
+\filiacao{$^1$ Programa de Pós-Graduação em Engenharia Elétrica -- Centro Universitário FEI}
+
+\email{spatricio@fei.edu.br}
+
+\orientador{Professor: Prof. Dr. Rafael Gomes Alves}
+
+\filiacao{PEL 220 -- Internet das Coisas e Gêmeos Digitais, Centro Universitário FEI}
+
+\email{ralves@fei.edu.br}
+
+\resumo{Quedas são a segunda causa de morte por lesão não intencional no mundo, e o tempo até o socorro agrava o desfecho. Este trabalho avalia uma arquitetura IoT que leva os dados inerciais de um smartphone a um alerta exibido num gêmeo digital. As amostras saem do iPhone pelo Phyphox, passam pelo MQTT com QoS~1 e chegam a um serviço que as grava no PostgreSQL e as classifica com uma LSTM. Um avatar 3D espelha presença, atividade e quedas. A 25~Hz, em três execuções de 300~s, nenhuma amostra se perdeu, a latência do fim da janela ao alerta teve p95 de 128~ms, contra o alvo de 500~ms, e a inferência da LSTM teve p95 de 61~ms. Com a LSTM, o limite fica entre 25 e 50~Hz. O sistema é uma sombra digital em TRL~4. A qualidade da detecção em quedas reais ainda precisa ser validada.}
+
+\keyword{gêmeo digital, detecção de quedas, Internet das Coisas, MQTT, FIWARE, LSTM}
+}

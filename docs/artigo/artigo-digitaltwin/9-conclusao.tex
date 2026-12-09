@@ -1,0 +1,34 @@
+% =============================================================================
+\section{Conclusão}
+\label{sec:conclusao}
+% 0,5 página · rubrica: critério 8.
+
+A pergunta da Introdução tem resposta positiva para a taxa do sensor e define o limite acima dela.
+A 25~Hz, a arquitetura recebeu todas as amostras, sem duplicata.
+Cada predição chegou ao cliente do gêmeo com latência p95 de 128~ms, contra o alvo de 500~ms.
+A inferência da LSTM levou 61~ms no p95, dentro do alvo de 100~ms.
+Com a LSTM num único \textit{worker}, o limite fica entre 25 e 50~Hz: a 50~Hz o p95 passa de 954~ms, e a 100~Hz a fila cresce sem limite.
+Mesmo sobrecarregado, o sistema não perdeu dado.
+O gargalo é o processamento serial de ingestão e inferência, não o modelo em si.
+
+\textbf{Limitações.}
+São três:
+\begin{itemize}
+  \item A qualidade da detecção em quedas reais não foi demonstrada. No único ensaio ao vivo, nenhuma das três quedas prováveis foi detectada. O modelo foi treinado a 200~Hz, em unidades de \textit{g}, e opera a 25~Hz, em m/s$^2$: cada janela cobre oito vezes mais tempo do que no treino.
+  \item Os ensaios usaram dados sintéticos, uma máquina e poucas repetições.
+  \item O \textit{broker} opera sem TLS, e o custo da camada FIWARE não foi medido.
+\end{itemize}
+
+\textbf{Trabalhos futuros.}
+São cinco frentes:
+\begin{itemize}
+  \item fazer o \textit{replay} das quedas gravadas e de atividade normal, para medir \textit{recall} e alarmes falsos da LSTM, e o ensaio ao vivo com e sem FIWARE;
+  \item retreinar a LSTM no SisFall reduzido a 25~Hz e em m/s$^2$, com janela de cerca de 3~s (75 amostras); trabalhos anteriores obtêm bom desempenho a 20--25~Hz \cite{lunaperejon2019,villa2026}, e a latência de detecção cairia de 28~s para poucos segundos;
+  \item separar a ingestão da inferência e paralelizar por dispositivo;
+  \item ativar TLS no \textit{broker};
+  \item fechar o laço físico, com um alarme no próprio telefone, o que levaria a sombra digital a gêmeo.
+\end{itemize}
+
+\textbf{Maturidade.}
+O sistema está no TRL~4: os componentes estão integrados e validados em laboratório, com fontes simuladas e um smartphone real.
+Para chegar ao TRL~5, falta repetir o ensaio ao vivo num ambiente relevante, com quedas rotuladas.

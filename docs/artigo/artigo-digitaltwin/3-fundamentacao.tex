@@ -1,0 +1,88 @@
+% =============================================================================
+\section{Fundamentação e trabalhos relacionados}
+\label{sec:fundamentacao}
+% 1 página · rubrica: critério 1.
+
+\subsection{Conceitos}
+
+\textbf{Gêmeo digital.}
+A ISO/IEC~30173 \cite{iso30173} define o gêmeo digital como uma representação digital de uma entidade física, sincronizada com ela a uma taxa adequada ao seu uso.
+Kritzinger et al. \cite{kritzinger2018} distinguem três níveis pelo modo como o dado flui em cada sentido:
+\begin{itemize}
+  \item \emph{modelo digital}: fluxo manual nos dois sentidos;
+  \item \emph{sombra digital}: fluxo automático do físico para o digital e manual na volta;
+  \item \emph{gêmeo digital}: fluxo automático nos dois sentidos.
+\end{itemize}
+A definição não diz que modelo usar nem a que taxa sincronizar.
+Essas escolhas vêm da decisão que o gêmeo apoia.
+Neste trabalho, a classificação aparece na Seção~\ref{sec:gemeo}.
+
+\textbf{Arquitetura IoT.}
+A ISO/IEC~30141 \cite{iso30141} separa a entidade física, o sensoriamento, a comunicação, os serviços de plataforma e as aplicações.
+Ela organiza a Figura~\ref{fig:arquitetura}.
+
+\textbf{MQTT.}
+O MQTT \cite{mqtt311} é um protocolo de publicação e assinatura sobre TCP, com três níveis de garantia.
+O QoS~1 entrega \emph{pelo menos uma vez} e pode duplicar mensagens.
+Cabe à aplicação descartar a duplicata; a Seção~\ref{sec:arquitetura} mostra como.
+
+\textbf{FIWARE.}
+A plataforma FIWARE \cite{cirillo2019fiware} tem três componentes usados aqui.
+O Orion mantém o estado atual de entidades de contexto pela API NGSI-v2 \cite{fiware-ngsiv2}.
+O IoT Agent traduz mensagens de dispositivos em atualizações dessas entidades.
+O Cygnus grava em banco o histórico notificado pelo Orion.
+O Orion guarda o presente, e não séries densas: por isso ele fica fora do caminho da telemetria (Seção~\ref{sec:arquitetura}).
+
+\textbf{LSTM e SisFall.}
+Redes LSTM \cite{hochreiter1997lstm} são redes recorrentes com memória de longo prazo, usadas para classificar janelas de séries temporais de IMU.
+A base SisFall \cite{sucerquia2017sisfall} tem 1\,798 quedas e 2\,706 atividades da vida diária de 38 voluntários.
+Os dados vêm de acelerômetros e um giroscópio presos à cintura, a 200~Hz.
+Os 15 idosos da base, exceto um, só realizaram atividades: as quedas são de adultos jovens.
+É a base de treino do modelo usado aqui.
+
+\subsection{Trabalhos relacionados}
+
+A Tabela~\ref{tab:relacionados} compara seis trabalhos em três abordagens.
+Os critérios vêm do problema da Seção~I: que sensor, por qual protocolo, em que plataforma, se há um gêmeo e o que foi medido.
+
+\begin{table*}[t]
+\caption{Comparação com os trabalhos relacionados. ``Gêmeo'' segue a classificação de Kritzinger et al. \cite{kritzinger2018}, aplicada ao que cada trabalho implementa, e não ao que declara.}
+\label{tab:relacionados}
+\centering
+\footnotesize
+\begin{tabular}{|p{2.2cm}|p{2.6cm}|p{1.9cm}|p{2.8cm}|p{1.9cm}|p{4.2cm}|}
+\hline
+\textbf{Trabalho} & \textbf{Sensor} & \textbf{Protocolo} & \textbf{Plataforma} & \textbf{Gêmeo?} & \textbf{Avaliação quantitativa} \\ \hline
+Luna-Perejón et al. \cite{lunaperejon2019} & acelerômetro na cintura (SisFall a 25~Hz) & Bluetooth & microcontrolador (inferência no dispositivo) & não & acurácia 0,963 a 25~Hz; inferência $\approx$ 36~ms \\ \hline
+Villa e Casilari \cite{villa2026} & acelerômetro na cintura (SisFall, 10--100~Hz) & -- & classificação fora do dispositivo & não & F1 97,8\,\% a 20~Hz; sensibilidade 81,8\,\% em quedas reais \\ \hline
+Sarabia-Jácome et al. \cite{sarabiajacome2020} & acelerômetro no cinto & MQTT, Kafka & névoa (Raspberry Pi) e nuvem & não & acurácia 98,75\,\% (SisFall); resposta do serviço 0,89~s (névoa) e 2,66~s (nuvem) \\ \hline
+Yasmin et al. \cite{yasmin2024} & acelerômetro de \textit{smartwatch} & sincronização de banco & relógio, celular ou servidor & não & amostra$\to$predição 73--101~ms; perda de 4 a 8\,\%; F1 0,73--0,78 \\ \hline
+Parween et al. \cite{parween2025} & acelerômetro de smartphone (20~Hz) & não informado & ThingSpeak e MATLAB & sombra (conceitual) & acurácia 96,4\,\% (LSTM); sem latência \\ \hline
+Ahn et al. \cite{ahn2025} & radar 4D, sem contato & UDP, SSE & avatar 3D em Unity & sombra (não declarada) & 19 de 20 quedas detectadas; sem latência \\ \hline
+\textbf{Este trabalho} & IMU de smartphone (25~Hz) & MQTT QoS~1; NGSI-v2 & Mosquitto, PostgreSQL, Grafana, avatar 3D; FIWARE opcional & sombra, com avatar 3D & latência por salto, perda e recursos de 25 a 100~Hz \\ \hline
+\end{tabular}
+\end{table*}
+
+\textbf{Detecção com aprendizado profundo.}
+Os trabalhos dessa abordagem medem bem o classificador.
+Luna-Perejón et al. \cite{lunaperejon2019} rodam uma LSTM num microcontrolador e avaliam o SisFall reamostrado a 25~Hz.
+Villa e Casilari \cite{villa2026} mostram que 20~Hz basta para uma CNN-LSTM e validam o modelo em quedas reais.
+Nenhum dos dois mede o caminho até quem recebe o alerta.
+
+\textbf{Plataformas IoT.}
+Os trabalhos dessa abordagem medem trechos do caminho.
+Sarabia-Jácome et al. \cite{sarabiajacome2020} usam MQTT até um nó de névoa e medem o tempo de resposta do serviço de predição.
+Yasmin et al. \cite{yasmin2024} comparam onde rodar uma LSTM e medem latência e perda de amostras.
+Nenhum dos dois varia a taxa de amostragem nem descreve um gêmeo.
+
+\textbf{Gêmeo digital humano.}
+Os trabalhos dessa abordagem têm conceito forte e medição fraca.
+Parween et al. \cite{parween2025} propõem um gêmeo de movimento alimentado por smartphone, que os próprios autores chamam de conceitual.
+Ahn et al. \cite{ahn2025} sincronizam um avatar 3D com detecção por radar, sem medir o atraso.
+As revisões confirmam o padrão.
+Das 149 aplicações de gêmeo humano revisadas por Tudor et al. \cite{tudor2025hdt}, só 12\,\% atendem a todos os critérios de gêmeo.
+Nos gêmeos de paciente revisados por Drummond e Gonsard \cite{drummond2024pdt}, 73\,\% têm fluxo de dados num só sentido e 98\,\% ainda estão em fase pré-clínica.
+
+Em resumo, a detecção tem acurácia medida offline, as plataformas medem trechos do caminho e os gêmeos humanos raramente são medidos.
+Contudo, nenhum dos trabalhos revisados mede, salto a salto, o caminho do sensor ao alerta exibido num gêmeo, nem o relaciona à taxa de amostragem.
+Este trabalho ocupa essa lacuna com uma sombra digital medida de ponta a ponta, conforme as Seções~\ref{sec:arquitetura} e~\ref{sec:avaliacao}.

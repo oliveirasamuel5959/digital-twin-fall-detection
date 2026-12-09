@@ -1,0 +1,43 @@
+% =============================================================================
+\section{Introdução}
+\label{sec:introducao}
+% 0,75 página · rubrica: critérios 1 e 8.
+
+Quedas foram a segunda causa de morte por lesão não intencional no mundo, atrás apenas dos acidentes de trânsito.
+Em 2023 foram cerca de 842 mil mortes, 71\,\% delas de pessoas com 60 anos ou mais \cite{who2026falls}.
+Entre 28 e 35\,\% das pessoas com 65 anos ou mais caem a cada ano \cite{who2008falls}.
+No Brasil, 25,1\,\% dos idosos de áreas urbanas relataram ao menos uma queda em 12 meses \cite{pimentel2018falls}.
+O dano não vem só do impacto.
+Numa coorte de pessoas acima de 90 anos, 80\,\% das que caíram não conseguiram se levantar sozinhas ao menos uma vez, e 30\,\% ficaram uma hora ou mais no chão.
+Esse tempo no chão está fortemente associado a lesões graves, internação e mudança para instituições de longa permanência \cite{fleming2008longlie}.
+
+O problema é de quem mora só e de quem cuida dessa pessoa à distância.
+O botão de pânico depende de a pessoa acioná-lo depois de cair.
+Um dispositivo vestível dedicado custa caro e costuma ser fechado.
+O smartphone já tem acelerômetro e giroscópio, mas detectar no aparelho não basta.
+O dado precisa sair dele, ser classificado e chegar a quem pode ajudar em segundos, sem se perder no caminho.
+
+Os trabalhos de detecção com sensores inerciais medem bem a acurácia do classificador offline, em bases como o SisFall, mas raramente medem o caminho do sensor até o alerta.
+As plataformas IoT medem trechos desse caminho.
+Os gêmeos digitais em saúde raramente trazem avaliação quantitativa.
+A Seção~\ref{sec:fundamentacao} detalha essa lacuna: falta medir, salto a salto, o caminho do sensor ao alerta exibido num gêmeo, e relacioná-lo à taxa de amostragem.
+
+Este trabalho responde a uma pergunta: \emph{uma arquitetura IoT de baixo custo, com smartphone, MQTT, uma LSTM e um gêmeo digital, leva cada janela de sensor a um alerta em menos de 500~ms, sem perder amostras, à taxa do sensor? E até que taxa isso se mantém?}
+
+As contribuições deste trabalho são:
+\begin{itemize}
+  \item uma arquitetura em camadas com entrega pelo menos uma vez e sem duplicata (MQTT QoS~1, \textit{outbox} transacional e inserção idempotente) e uma camada de contexto FIWARE separada da telemetria (Seção~\ref{sec:arquitetura});
+  \item uma sombra digital da pessoa, com estados de presença, atividade e alerta, sincronizada a 25~Hz e exibida num avatar 3D, classificada pelos critérios de Kritzinger et al. (Seção~\ref{sec:gemeo});
+  \item uma avaliação por salto de latência, perda, carga e recursos a 25, 50 e 100~Hz, com um detector de referência e com a LSTM, que identifica o limite de operação (Seção~\ref{sec:avaliacao}).
+\end{itemize}
+
+O restante do texto está organizado assim:
+\begin{itemize}
+  \item a Seção~\ref{sec:fundamentacao} define gêmeo digital segundo a ISO/IEC~30173 e Kritzinger et al. e compara seis trabalhos;
+  \item a Seção~\ref{sec:arquitetura} apresenta os requisitos e as decisões da arquitetura;
+  \item a Seção~\ref{sec:implementacao} descreve os componentes e o modelo de dados;
+  \item a Seção~\ref{sec:gemeo} classifica o gêmeo e relata sua validação;
+  \item a Seção~\ref{sec:avaliacao} mede o sistema a 25, 50 e 100~Hz;
+  \item a Seção~\ref{sec:seguranca} discute ameaças e falhas;
+  \item a Seção~\ref{sec:conclusao} responde à pergunta e lista as limitações.
+\end{itemize}

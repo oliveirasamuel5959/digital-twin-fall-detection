@@ -1,0 +1,35 @@
+% =============================================================================
+%  main.tex — Artigo do projeto final da PEL 220 (Internet das Coisas e Gêmeos
+%  Digitais), sobre o modelo INOVA FEI (tcc.cls, não editar).
+%
+%  Overleaf: compilador pdfLaTeX, bibliografia com Biber (automático).
+%  Cada seção está no seu arquivo; as figuras ficam em figures/.
+% =============================================================================
+\documentclass{tcc}
+\lhead{PEL 220 -- Internet das Coisas e Gêmeos Digitais}
+\renewcommand{\inovasemestre}{Projeto final -- 2026}
+\addbibresource{referencias.bib}
+\graphicspath{{figures/}}
+
+% Marcação de pendência: aparece em vermelho no PDF. Antes de entregar, não pode restar nenhuma.
+\newcommand{\preencher}[1]{\textcolor{red}{[#1]}}
+
+\begin{document}
+
+\input{1-resumo}        % capa: título, autor, resumo e palavras-chave
+\input{2-introducao}
+\input{3-fundamentacao}
+\input{4-arquitetura}
+\input{5-implementacao}
+\input{6-gemeo-digital}
+\input{7-avaliacao}
+\input{8-seguranca}
+\input{9-conclusao}
+
+\section{Referências}
+\label{sec:referencias}
+\printbibliography[heading=none]
+
+\input{10-apendice}
+
+\end{document}

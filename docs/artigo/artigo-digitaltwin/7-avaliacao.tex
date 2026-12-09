@@ -1,0 +1,105 @@
+% =============================================================================
+\section{Avaliação experimental}
+\label{sec:avaliacao}
+% 1,5 página · rubrica: critério 6 (e 5, para a IA).
+
+\textbf{Perguntas.}
+A avaliação responde a três perguntas:
+\begin{itemize}
+  \item \textbf{Q1}: a 25~Hz, o sistema recebe todas as amostras e entrega a predição com latência p95 inferior a 500~ms?
+  \item \textbf{Q2}: até que taxa (50 ou 100~Hz) os requisitos continuam valendo?
+  \item \textbf{Q3}: quanto a LSTM custa em tempo e recursos em relação ao detector de referência \texttt{demo-v1}, a linha de base?
+\end{itemize}
+
+\textbf{Configuração.}
+Todos os serviços rodaram em contêineres numa única máquina: Intel Core i7-1165G7 (8 \textit{threads}), 16~GB de RAM, Linux 7.3 e Docker Engine~29.10.
+A pilha foi recriada a cada execução.
+A fonte foi o simulador em tempo real, com quedas sintéticas rotuladas, publicando direto no Mosquitto pela rede interna do Docker, sem Wi-Fi nem Phyphox.
+O telefone opera a 25~Hz (Seção~\ref{sec:implementacao}).
+As taxas de 50 e 100~Hz servem para medir a capacidade do lado servidor, isolada da aquisição e da rede sem fio.
+Houve dois cenários:
+\begin{itemize}
+  \item \textbf{S1}: 25~Hz, detector de referência;
+  \item \textbf{S2}: 50 e 100~Hz, com o detector de referência e com a LSTM.
+\end{itemize}
+Cada configuração foi executada três vezes por 300~s, e as tabelas trazem a mediana das três execuções.
+A exceção é a LSTM a 100~Hz, que teve uma única execução válida.
+
+Uma sonda MQTT assinou todos os tópicos e registrou o instante de chegada e o tamanho de cada mensagem.
+O PostgreSQL forneceu os carimbos \texttt{event\_time} e \texttt{received\_at} de cada amostra e os instantes de cada predição.
+Foram medidos quatro saltos:
+\begin{itemize}
+  \item \emph{sensor$\to$banco}: de \texttt{event\_time} a \texttt{received\_at};
+  \item \emph{janela$\to$predição}: do fim da janela à gravação da predição;
+  \item \textit{outbox}: da gravação à publicação MQTT;
+  \item \emph{pipeline}: do fim da janela à chegada do alerta ao cliente do gêmeo, nas predições de queda.
+\end{itemize}
+Também foram medidos o tempo de inferência, a perda (amostras recebidas sobre esperadas), as duplicatas e a CPU e a RAM de cada contêiner.
+
+\begin{table*}[t]
+\caption{Resultados por configuração: mediana de três execuções de 300~s (* LSTM a 100~Hz: uma execução). Latências em ms, no formato p50~/~p95. Alvos: pipeline p95 $<$ 500~ms; inferência p95 $<$ 100~ms.}
+\label{tab:resultados}
+\centering
+\begin{tabular}{|l|c|c|c|c|c|}
+\hline
+\textbf{Configuração} & \textbf{Recebidas/esperadas} & \textbf{Sensor$\to$banco} & \textbf{Pipeline} & \textbf{Inferência} & \textbf{CPU / RAM do \textit{worker}} \\ \hline
+25~Hz, referência (S1) & 1 & 86,1 / 87,6 & 127 / 128 & 0,39 / 0,89 & 17,9\,\% / 56,9~MiB \\ \hline
+50~Hz, referência & 1 & 197 / 498 & 218 / 460 & 0,42 / 1,1 & 34,7\,\% / 58,3~MiB \\ \hline
+50~Hz, LSTM & 1 & 180 / 914 & 657 / 954 & 32,6 / 61,2 & 64\,\% / 262~MiB \\ \hline
+100~Hz, referência & 1 & 378 / 1\,132 & 394 / 924 & 0,37 / 0,89 & 54,5\,\% / 59~MiB \\ \hline
+100~Hz, LSTM* & 1 & 56\,925 / 114\,807 & 14\,247 / 21\,362 & 31,4 / 70,8 & 79,1\,\% / 261~MiB \\ \hline
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{latencia.pdf}
+\caption{Latência por configuração, em escala logarítmica: (a) do sensor à gravação no banco; (b) do fim da janela à chegada do alerta ao cliente do gêmeo. Barras: p50, p95 e p99 da mediana de três execuções (* uma execução). A linha tracejada é o alvo de 500~ms para o p95.}
+\label{fig:latencia}
+\end{figure}
+
+\textbf{Q1: a 25~Hz o sistema cumpre todos os alvos.}
+As 22\,500 amostras esperadas nas três execuções chegaram, sem lacuna nem duplicata.
+O intervalo de chegada teve p95 de 41,3~ms, para um período nominal de 40~ms.
+A latência de pipeline teve p95 de 128~ms, quase quatro vezes abaixo do alvo (Tabela~\ref{tab:resultados}).
+A maior parte é o caminho do fim da janela até a predição gravada (95~ms, dos quais 86~ms são o salto sensor$\to$banco); a \textit{outbox} acrescenta 29~ms.
+A sobrecarga do protocolo também é baixa.
+Uma amostra tem 313~B de carga e 49~B de cabeçalho MQTT, ou seja, 86\,\% de carga útil.
+A 25~Hz, isso dá 32,5~MB/h por dispositivo.
+
+\textbf{Q2: o limite de operação está entre 25 e 50~Hz com a LSTM.}
+Com o detector de referência, 50~Hz fica no limite.
+A mediana do p95 da latência de pipeline é 460~ms, mas uma das três execuções chegou a 2\,041~ms.
+A 100~Hz, o p95 chega a 924~ms (Figura~\ref{fig:latencia}).
+Com a LSTM, 50~Hz já falha, com p95 de 954~ms.
+A 100~Hz, o \textit{worker} satura.
+Ele processou 0,62 janela por segundo, contra 1,0 janela por segundo gerada, a fila cresceu durante toda a execução e o atraso sensor$\to$banco passou de 1~min.
+Em nenhum caso houve perda.
+A entrega QoS~1 com \textit{outbox} transforma a sobrecarga em atraso, e não em dado perdido.
+
+\textbf{Q3: a inferência não é o gargalo; o processamento serial é.}
+A LSTM custa cerca de 80 vezes mais tempo por janela que a regra de referência (32,6 contra 0,39~ms, medianas) e 4,6 vezes mais memória (262 contra 57~MiB).
+Ainda assim, fica dentro do alvo: p95 de 61~ms a 50~Hz e de 71~ms a 100~Hz.
+A saturação a 100~Hz vem de o mesmo processo inserir as amostras e rodar o modelo em série: o atraso sensor$\to$banco cresce junto com o da predição.
+O passo natural é separar a ingestão da inferência ou paralelizar o \textit{worker} por dispositivo.
+Não basta trocar o modelo.
+
+\textbf{O que os números não dizem.}
+Os ensaios não medem a qualidade da detecção da LSTM: as execuções com o modelo não gravaram rótulos.
+Também não medem a rede sem fio entre o telefone e o servidor, nem o custo da camada FIWARE.
+
+\textbf{Ameaças à validade.}
+Há cinco:
+\begin{itemize}
+  \item uma única máquina, em que a rede é a interface local do Docker;
+  \item dados sintéticos, que não reproduzem quedas humanas;
+  \item poucas repetições: três por configuração e uma na LSTM a 100~Hz;
+  \item poucas predições de queda nas execuções com a LSTM (duas por execução), o que torna instáveis os percentis da latência de pipeline: a 50~Hz, uma das três execuções ficou em 354~ms;
+  \item execuções feitas sobre um \textit{commit} com alterações locais.
+\end{itemize}
+Faltam três ensaios previstos no plano de métricas do projeto:
+\begin{itemize}
+  \item o \textit{replay} das quedas gravadas, para medir a detecção real;
+  \item o \textit{replay} de atividade normal, para contar alarmes falsos;
+  \item o iPhone ao vivo, com e sem a camada FIWARE.
+\end{itemize}
