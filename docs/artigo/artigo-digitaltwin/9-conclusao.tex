@@ -14,7 +14,7 @@ O gargalo é o processamento serial de ingestão e inferência, não o modelo em
 \textbf{Limitações.}
 São três:
 \begin{itemize}
-  \item A qualidade da detecção em quedas reais não foi demonstrada. No único ensaio ao vivo, nenhuma das três quedas prováveis foi detectada. O modelo foi treinado a 200~Hz, em unidades de \textit{g}, e opera a 25~Hz, em m/s$^2$: cada janela cobre oito vezes mais tempo do que no treino.
+  \item A qualidade da detecção em quedas reais não foi demonstrada. No único ensaio ao vivo, nenhuma das três quedas prováveis foi detectada. O modelo foi treinado a 200~Hz e opera a 25~Hz: cada janela de 600 amostras cobre 24~s, oito vezes mais tempo do que no treino. A diferença de unidade (\textit{g} e m/s$^2$) não explica a falha, porque a padronização por janela a cancela.
   \item Os ensaios usaram dados sintéticos, uma máquina e poucas repetições.
   \item O \textit{broker} opera sem TLS, e o custo da camada FIWARE não foi medido.
 \end{itemize}
