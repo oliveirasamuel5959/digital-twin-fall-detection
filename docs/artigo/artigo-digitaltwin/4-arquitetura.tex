@@ -1,0 +1,56 @@
+% =============================================================================
+\section{Arquitetura}
+\label{sec:arquitetura}
+% 1,25 página · rubrica: critério 2.
+
+O sistema deve atender cinco requisitos, que a Seção~\ref{sec:avaliacao} verifica:
+(i)~aceitar telemetria de seis eixos (aceleração e velocidade angular) à taxa do sensor, 25~Hz, sem perder nem duplicar amostras;
+(ii)~entregar cada predição de queda ao cliente do gêmeo com latência p95 inferior a 500~ms, contada do fim da janela de dados;
+(iii)~executar a inferência da LSTM em menos de 100~ms por janela (p95), para que o modelo não seja o gargalo;
+(iv)~emitir o alerta em até uma janela mais um passo após a queda; e
+(v)~rodar em uma única máquina, com componentes de código aberto e sem outro hardware além do smartphone.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{arquitetura.pdf}
+\caption{Arquitetura do sistema na implantação avaliada: serviços em contêineres Docker Compose numa única máquina. À esquerda, o iPhone com Phyphox (fonte real), que o produtor consulta por HTTP e republica a 25~Hz no Mosquitto. O simulador e o \textit{replay} de CSV (fontes simuladas) publicam o mesmo contrato MQTT. O \textit{worker} valida, grava, janela, classifica e publica a predição; o \textit{bridge} mantém o estado do gêmeo e o envia ao avatar 3D; o Grafana lê o PostgreSQL. O bloco inferior é a camada de contexto FIWARE, opcional. Não há comando de volta ao dispositivo: o único retorno é o reconhecimento do alerta por uma pessoa.}
+\label{fig:arquitetura}
+\end{figure*}
+
+A Figura~\ref{fig:arquitetura} mostra os blocos e o caminho do dado.
+Eles seguem a separação da arquitetura de referência ISO/IEC~30141 \cite{iso30141} entre entidade física, sensoriamento, comunicação, serviços de plataforma e aplicação.
+A \emph{entidade física} é a pessoa que usa o telefone na cintura.
+O \emph{sensoriamento} é o iPhone com o aplicativo Phyphox; um produtor o consulta e publica amostras numa grade fixa de 25~Hz.
+A \emph{comunicação} é o \textit{broker} MQTT Mosquitto, com um tópico por dispositivo e por tipo de mensagem (\texttt{telemetry}, \texttt{inference}, \texttt{alert}).
+Os \emph{serviços de plataforma} são o \textit{worker}, que transforma amostras em predições, e o PostgreSQL, que guarda amostras, predições e mensagens a enviar.
+A \emph{aplicação} tem dois clientes: o painel Grafana, para quem acompanha o histórico, e o avatar 3D do gêmeo, para quem precisa ver a queda agora.
+Cada bloco responde a um requisito: o Mosquitto desacopla a fonte do processamento (v); o PostgreSQL sustenta a entrega sem perda (i); o \textit{bridge} e o avatar levam o alerta à pessoa (ii, iv).
+
+As decisões principais, com as alternativas descartadas, são quatro.
+
+\textbf{Entrega pelo menos uma vez, sem duplicata.}
+Toda mensagem usa QoS~1 do MQTT \cite{mqtt311}.
+O QoS~0 perderia amostras numa reconexão.
+O QoS~2 garante entrega única, mas troca quatro pacotes por mensagem.
+A duplicata do QoS~1 é absorvida no destino: cada amostra tem a identidade $(\mathit{device\_id}, \mathit{boot\_id}, \mathit{seq})$ e é inserida uma única vez.
+A predição e a mensagem que a anuncia são gravadas na mesma transação, num padrão \textit{outbox}.
+Um publicador separado envia a mensagem e só a marca como entregue após a confirmação do \textit{broker}.
+Publicar direto do \textit{worker} perderia a predição se o processo caísse entre o \textit{commit} e o envio.
+O custo medido da \textit{outbox} é de 28,9~ms (mediana) a 25~Hz.
+
+\textbf{Inferência no servidor, com a mesma janela do treino offline.}
+O modelo roda no \textit{worker}, sobre janelas de 600 amostras com passo de 100.
+Cada janela é padronizada por si mesma, o que torna o resultado determinístico quando uma janela é reprocessada após uma reinicialização.
+Rodar no telefone exigiria converter o modelo e tiraria do sistema o registro de cada janela.
+O custo é de 32,6~ms de CPU por janela (mediana, Seção~\ref{sec:avaliacao}).
+
+\textbf{Contexto FIWARE ao lado do caminho principal, nunca no meio.}
+O Orion guarda apenas o estado presente de cada entidade e não enfileira notificações \cite{fiware-ngsiv2}.
+Passar a telemetria bruta por ele geraria cerca de 150 linhas por segundo no histórico do Cygnus, contra 2\,160 linhas por hora do exemplo da disciplina.
+Também acrescentaria um salto de rede antes do alerta.
+Por isso, um serviço de contexto publica no IoT Agent só as \emph{mudanças} de presença, atividade, predição e alerta.
+Com o perfil \texttt{fiware} desligado, o sistema é o mesmo.
+
+\textbf{PostgreSQL como único banco.}
+Amostras, predições, \textit{outbox} e o histórico do Cygnus ficam no mesmo motor, que o Grafana lê com um papel somente leitura.
+O MySQL usado como referência na disciplina custaria cerca de 450~MiB de memória a mais e uma segunda fonte de dados no painel.

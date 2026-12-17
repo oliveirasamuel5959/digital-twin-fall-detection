@@ -9,7 +9,7 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_reader')
 ALTER ROLE grafana_reader PASSWORD :'grafana_db_password';
 GRANT CONNECT ON DATABASE :"database_name" TO grafana_reader;
 GRANT USAGE ON SCHEMA public TO grafana_reader;
-GRANT SELECT ON TABLE public.telemetry_sample, public.prediction TO grafana_reader;
+GRANT SELECT ON TABLE public.telemetry_sample, public.prediction, public.outbox_message TO grafana_reader;
 
 -- FIWARE context history (spec/08): Cygnus writes only into schema falldetection, as its own role;
 -- Grafana may read whatever Cygnus creates there. Runs without the fiware profile too (empty schema).

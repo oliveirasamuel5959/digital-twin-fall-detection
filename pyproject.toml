@@ -16,6 +16,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx>=0.27,<1",
+    "matplotlib>=3.9,<4",
     "pytest>=8.3,<9",
     "pytest-asyncio>=0.24,<1",
     "ruff>=0.8,<1",
@@ -23,6 +24,8 @@ dev = [
 
 [project.scripts]
 digitaltwin-simulate = "digitaltwin.simulator.cli:main"
+digitaltwin-probe = "digitaltwin.probe.cli:main"
+digitaltwin-metrics-report = "digitaltwin.metrics.report:main"
 digitaltwin-worker = "digitaltwin.worker:main"
 digitaltwin-phyphox = "digitaltwin.producers.phyphox:main"
 digitaltwin-replay = "digitaltwin.replay:main"
@@ -40,6 +43,9 @@ lstm = [
 bridge = [
     "fastapi>=0.115,<1",
     "uvicorn>=0.32,<1",
+]
+report = [
+    "matplotlib>=3.9,<4",
 ]
 
 [build-system]

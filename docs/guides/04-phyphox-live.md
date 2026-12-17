@@ -10,7 +10,7 @@ This page is the short path. **[docs/phyphox.md](../phyphox.md)** is the full gu
 
 - Clip the phone **upside down at the front of the waist, screen facing out**, firmly to a belt or waistband. The LSTM was validated on waist-worn recordings.
 - At rest Phyphox then reads gravity on **−Y** (accY ≈ −9.8 m/s²). The detector rotates each window −π about z (`src/digitaltwin/lstm_detector.py`); stored telemetry stays as received.
-- Turn **Auto-Lock off**, keep Phyphox in the foreground, and make sure an impact cannot press the screen: a locked or paused phone stops the stream and breaks the window.
+- Turn **Auto-Lock off**, keep Phyphox in the foreground, and make sure an impact cannot press the screen: a locked or paused phone stops the stream and breaks the window. Pause and play continue the stream. If you clear the data or start over, Phyphox's clock restarts at 0 in the same session: the producer notices after 3 s without new readings, logs `experiment time reset?` and starts again from the newest reading.
 
 ## Run it
 

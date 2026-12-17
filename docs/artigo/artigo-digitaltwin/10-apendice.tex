@@ -1,0 +1,9 @@
+% =============================================================================
+\section*{Apêndice: reprodutibilidade}
+% 0,25 página.
+
+O código, as especificações e este artigo estão em \url{https://github.com/oliveirasamuel5959/digital-twin-fall-detection}, na tag \texttt{entrega-final}.
+Os ensaios da Seção~\ref{sec:avaliacao} seguem o guia \texttt{docs/guides/08-metrics-bench.md}.
+O guia sobe uma pilha nova por execução, roda o simulador com a sonda e gera, para cada configuração, um \texttt{summary.md} com as métricas (fonte da Tabela~\ref{tab:resultados}) e os gráficos de apoio.
+A Figura~\ref{fig:latencia} é gerada a partir desses relatórios por \texttt{uv run python scripts/article\_figures.py}.
+A Figura~\ref{fig:arquitetura} é exportada de \texttt{docs/architecture/architecture.drawio}.

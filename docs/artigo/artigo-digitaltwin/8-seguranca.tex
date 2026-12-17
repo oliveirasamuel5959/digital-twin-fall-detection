@@ -1,0 +1,27 @@
+% =============================================================================
+\section{Segurança e confiabilidade}
+\label{sec:seguranca}
+% 0,5 página · rubrica: critério 7.
+
+\textbf{Ameaças.}
+Pela classificação STRIDE, as ameaças mais graves são três.
+\begin{itemize}
+  \item \emph{Falsificação} de um dispositivo e \emph{adulteração} da telemetria. A defesa é a autenticação por senha no Mosquitto, com uma identidade por serviço ou dispositivo, mais uma ACL que só deixa cada identidade publicar nos seus tópicos. Testes automatizados conferem as permissões do produtor Phyphox e da camada FIWARE. A lacuna é que o \textit{broker} não usa TLS, então senha e dados trafegam em claro na rede local.
+  \item \emph{Vazamento} de dados de saúde. O Grafana lê o banco com um papel que só tem permissão de leitura. O Orion, o IoT Agent, o Grafana e o avatar só aceitam conexões locais (127.0.0.1). Já o MQTT (1883) e o PostgreSQL (5432) ficam expostos em todas as interfaces. O avatar não tem autenticação, e quem o alcança pode reconhecer um alerta.
+  \item \emph{Negação de serviço}. Uma fonte publicando a 100~Hz satura o \textit{worker} com a LSTM (Seção~\ref{sec:avaliacao}) e atrasa as predições de todos os dispositivos. Não há limite de taxa por cliente.
+\end{itemize}
+
+\textbf{Confiabilidade.}
+O caminho principal entrega pelo menos uma vez e não duplica:
+\begin{itemize}
+  \item QoS~1 em todos os tópicos;
+  \item inserção idempotente das amostras (nenhuma duplicata nos ensaios);
+  \item predição e mensagem gravadas na mesma transação, com reenvio até a confirmação.
+\end{itemize}
+Ao reiniciar, o \textit{worker} reconstrói as janelas a partir do banco, pula as que já têm predição e obtém o mesmo resultado, porque cada janela é padronizada por si mesma.
+O alerta é publicado como mensagem retida, de modo que um cliente que reconecta recebe o estado atual.
+
+O Mosquitto e o PostgreSQL são \emph{pontos únicos de falha}: há uma instância de cada.
+\emph{Sem rede}, o produtor interrompe a sequência e o telefone não guarda as amostras, de modo que uma queda durante a interrupção se perde.
+\emph{Sem o gêmeo} (\textit{bridge} e avatar), a detecção e a publicação das predições continuam, mas o alerta deixa de ser aberto, porque é o \textit{bridge} que o abre.
+\emph{Sem a camada FIWARE}, nada muda no caminho principal.

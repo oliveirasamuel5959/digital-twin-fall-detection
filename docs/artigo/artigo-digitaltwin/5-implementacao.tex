@@ -1,0 +1,78 @@
+% =============================================================================
+\section{Implementação}
+\label{sec:implementacao}
+% 1 página · rubrica: critérios 3 e 4.
+
+\textbf{Dispositivo.}
+A fonte real é um iPhone preso à cintura, com o aplicativo Phyphox \cite{staacks2018phyphox} em modo de acesso remoto.
+O Phyphox expõe os \textit{buffers} do acelerômetro e do giroscópio por HTTP.
+O produtor \texttt{digitaltwin-phyphox} faz \texttt{GET /get} a cada 100~ms e pede todas as leituras posteriores à última recebida.
+Assim, um atraso do Wi-Fi atrasa os dados, mas não os perde.
+Os sensores do telefone amostram a 50--100~Hz, cada um com seu relógio.
+O produtor alinha os dois numa grade fixa de 25~Hz, por interpolação linear.
+A taxa é configurável, e 25~Hz foi escolhida por três motivos:
+\begin{itemize}
+  \item é a taxa média das gravações em que o modelo foi validado offline, feitas por um coletor anterior que lia uma amostra por requisição;
+  \item é a taxa em que os limiares de atividade foram calibrados (Seção~\ref{sec:gemeo});
+  \item com a LSTM, o \textit{worker} já passa do alvo de latência a 50~Hz (Seção~\ref{sec:avaliacao}).
+\end{itemize}
+O produtor publica cada amostra em JSON, com aceleração em m/s$^2$ e velocidade angular em rad/s.
+As amostras recebem um número de sequência e um identificador de sessão (\textit{boot}).
+Quando o telefone fica mais de 3~s sem responder (tela bloqueada, medição pausada), o produtor interrompe a sequência, e nenhuma janela atravessa a lacuna.
+
+\textbf{Fontes simuladas.}
+O simulador (\texttt{digitaltwin-simulate}) gera sequências sintéticas com quedas rotuladas a 25, 50 ou 100~Hz, em tempo real e com semente fixa.
+O \textit{replay} (\texttt{digitaltwin-replay}) republica gravações CSV do Phyphox.
+Os rótulos ficam num arquivo à parte e nunca entram na telemetria.
+Os ensaios da Seção~\ref{sec:avaliacao} usam o simulador; o iPhone foi usado no ensaio ao vivo da Seção~\ref{sec:gemeo}.
+
+\textbf{Comunicação.}
+O Mosquitto exige senha de cada cliente e restringe por ACL os tópicos em que cada um publica e assina.
+Uma amostra tem 313~B de carga útil.
+
+\textbf{Processamento.}
+O \textit{worker} valida cada mensagem contra o esquema versionado e insere a amostra.
+Depois monta janelas contíguas, que não cruzam lacunas de sequência nem trocas de sessão, e chama o detector configurado.
+Há dois detectores:
+\begin{itemize}
+  \item \texttt{demo-v1}, a linha de base: uma regra sobre o pico do módulo do giroscópio, com janelas de 100 amostras sem sobreposição;
+  \item \texttt{lstm-base-w600-e19}: uma LSTM \cite{hochreiter1997lstm} treinada no SisFall \cite{sucerquia2017sisfall}, com entrada de 600 amostras $\times$ 6 eixos e saída \textit{softmax} [queda, normal], avaliada a cada 100 amostras.
+\end{itemize}
+
+\textbf{Histórico e painel.}
+O esquema do PostgreSQL é versionado por migrações Alembic.
+O Grafana tem três painéis: detecção, métricas do ensaio e histórico de contexto FIWARE.
+
+\textbf{Gêmeo.}
+O \textit{bridge} assina telemetria e predições, mantém o estado do gêmeo (Seção~\ref{sec:gemeo}) e o envia por \textit{Server-Sent Events} a um avatar React/three.js.
+
+\textbf{Contexto FIWARE.}
+O IoT Agent JSON traduz medidas MQTT em NGSI-v2 e atualiza o Orion, onde ficam as entidades \texttt{Device}, \texttt{Person} e \texttt{FallAlert}.
+Três assinaturas alimentam o Cygnus, que grava o histórico no PostgreSQL.
+A Tabela~\ref{tab:versoes} lista as versões usadas.
+
+\begin{table}[H]
+\caption{Componentes e versões usados na avaliação.}
+\label{tab:versoes}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Componente} & \textbf{Versão} \\ \hline
+Eclipse Mosquitto & 2 \\ \hline
+PostgreSQL & 16 \\ \hline
+Grafana OSS & 11.6.0 \\ \hline
+Orion Context Broker & 4.1.0 \\ \hline
+IoT Agent JSON & 3.7.0 \\ \hline
+Cygnus NGSI & 3.11.0 \\ \hline
+MongoDB & 6.0 \\ \hline
+Python / TensorFlow & 3.13 / 2.20.0 \\ \hline
+Docker Engine & 29.10 \\ \hline
+\end{tabular}
+\end{table}
+
+\textbf{Modelo de dados.}
+São três tabelas.
+\begin{itemize}
+  \item \texttt{telemetry\_sample}: identificada por $(\mathit{device\_id}, \mathit{boot\_id}, \mathit{seq})$, com os seis eixos em m/s$^2$ e rad/s e dois carimbos de tempo. \texttt{event\_time} é o instante do processo, medido no sensor; \texttt{received\_at} é a chegada ao \textit{worker}. A latência da Seção~\ref{sec:avaliacao} é a diferença entre os dois.
+  \item \texttt{prediction}: guarda a janela (sequências e instantes de início e fim), o rótulo, o \textit{score}, a versão e o modo do modelo e o tempo de inferência.
+  \item \texttt{outbox\_message}: guarda o tópico, a carga, o estado de entrega e o número de tentativas.
+\end{itemize}

@@ -256,6 +256,10 @@ services:
       IOTA_MQTT_USERNAME: ${IOTA_MQTT_USERNAME:-iotagent}
       IOTA_MQTT_PASSWORD: ${IOTA_MQTT_PASSWORD:-iotagent-dev-password}
       IOTA_MQTT_QOS: "1"
+      # The MQTT binding gives up after 5 retries 5 s apart (iotagent-json default) and the process stays
+      # up, so recreating mosquitto without this profile left Orion frozen. Retry for ~58 days instead.
+      IOTA_MQTT_RETRIES: "1000000"
+      IOTA_MQTT_RETRY_TIME: "5"
       # MQTT is the only transport here; without this the AMQP binding retries localhost:5672 forever.
       IOTA_AMQP_DISABLED: "true"
       IOTA_LOG_LEVEL: INFO

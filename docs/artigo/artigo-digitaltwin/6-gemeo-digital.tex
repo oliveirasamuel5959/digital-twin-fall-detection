@@ -1,0 +1,62 @@
+% =============================================================================
+\section{Gêmeo digital}
+\label{sec:gemeo}
+% 0,75 página · rubrica: critério 5.
+
+\textbf{Modelo, estados e parâmetros.}
+O gêmeo representa a pessoa que usa o dispositivo.
+Seu estado tem três campos.
+\begin{itemize}
+  \item \emph{Presença}: o dispositivo está \textit{online} se enviou telemetria nos últimos 3~s.
+  \item \emph{Atividade}: parado, andando ou correndo, pela Eq.~(\ref{eq:atividade}).
+  \item \emph{Alerta de queda}: abre com a primeira janela classificada como queda. Recebe as predições de queda seguintes e só fecha quando uma pessoa o reconhece.
+\end{itemize}
+A atividade usa o desvio-padrão $\sigma$ do módulo da aceleração nos últimos 2~s, em m/s$^2$, com limiares calibrados no SisFall reamostrado a 25~Hz:
+\begin{equation}
+  A = \left\{
+  \begin{array}{ll}
+    \mbox{parado},   & \sigma < 0{,}6\\
+    \mbox{andando},  & 0{,}6 \le \sigma < 4{,}5\\
+    \mbox{correndo}, & \sigma \ge 4{,}5
+  \end{array}
+  \right.
+  \label{eq:atividade}
+\end{equation}
+A LSTM tem três parâmetros: janela de 600 amostras, passo de 100 e padronização por janela.
+O avatar 3D reproduz o estado: fica parado, anda ou corre com a pessoa, cai e permanece caído enquanto o alerta estiver aberto.
+
+\textbf{Sincronização.}
+O lado físico é amostrado a 25~Hz.
+O estado de atividade é recalculado a cada amostra, e a predição de queda a cada 100 amostras (4~s).
+Essa taxa basta para a decisão que o gêmeo apoia: chamar socorro em segundos, não em milissegundos.
+O tempo de reação é limitado pela janela.
+A 25~Hz, uma queda é detectada no máximo uma janela mais um passo depois de começar: 8~s com o detector de referência e 28~s com a LSTM.
+
+\textbf{Classificação.}
+Pelos critérios de Kritzinger et al. \cite{kritzinger2018}, o fluxo do objeto físico para o digital é automático.
+O fluxo do digital para o físico não existe: o alerta vai a uma pessoa, e nenhum comando volta ao dispositivo.
+O sistema é, portanto, uma \emph{sombra digital}.
+O termo gêmeo digital aparece no texto no sentido mais amplo da ISO/IEC~30173 \cite{iso30173}: uma representação digital sincronizada com a entidade física a uma taxa adequada.
+Fechar o laço exigiria uma ação automática sobre o físico, por exemplo um alarme no próprio telefone.
+
+\textbf{Verificação e validação.}
+A \emph{verificação} usa o simulador com quedas sintéticas rotuladas e o detector de referência.
+Nas três execuções de 300~s a 25~Hz, todas as quedas geraram alerta (\textit{recall} 1), sem alarme falso.
+O alerta chegou 4,09~s após o início da queda, dentro do limite de 8~s.
+A \emph{validação} do modelo de detecção é parcial.
+A LSTM tem acurácia de 0,89 na validação offline do SisFall, valor registrado no artefato de treino.
+No ensaio ao vivo com o iPhone (5/12/2026, Wi-Fi doméstico), feito com a versão anterior do produtor, que lia uma amostra por requisição, três problemas apareceram:
+\begin{itemize}
+  \item a taxa obtida foi de só 11,9~Hz, e cada janela de 600 amostras cobriu cerca de 43~s;
+  \item nenhuma das três quedas prováveis foi detectada;
+  \item houve quatro predições de queda em repouso.
+\end{itemize}
+A causa mais provável é a diferença entre os dados de treino e os de operação.
+O SisFall foi gravado a 200~Hz, em unidades de \textit{g}; o sistema opera a 25~Hz (12~Hz nesse ensaio), em m/s$^2$.
+Com isso, as mesmas 600 amostras, que duram 3~s no treino, cobrem 24~s em operação, oito vezes mais (50~s no ensaio).
+O modelo foi usado nessa taxa por paridade com o script de validação offline, e não retreinado.
+A padronização por janela corrige a diferença de unidade, mas não a de escala temporal.
+
+\textbf{Maturidade.}
+Os componentes estão integrados e funcionam juntos em laboratório, com dados simulados e um smartphone real: nível de prontidão tecnológica (TRL) 4 \cite{iso16290}.
+A qualidade da detecção em quedas reais ainda não foi demonstrada.

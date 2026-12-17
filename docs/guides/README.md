@@ -11,5 +11,6 @@ Step-by-step instructions for running the fall-detection digital twin. Start wit
 | [5. MQTT and debugging](05-mqtt-and-debugging.md) | topics and ACL, watch traffic, check a subscription, service logs |
 | [6. Development and tests](06-development-and-tests.md) | run components on the host, configuration, tests, regenerate the architecture diagram |
 | [7. FIWARE context layer](07-fiware-context.md) | mirror the twin's context into Orion, inspect it hop by hop, read its history in Grafana |
+| [8. Metrics bench](08-metrics-bench.md) | record a run and generate the metrics tables and plots |
 
 The full Phyphox reference is [docs/phyphox.md](../phyphox.md).

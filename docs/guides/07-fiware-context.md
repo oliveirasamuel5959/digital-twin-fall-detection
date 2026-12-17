@@ -154,6 +154,8 @@ If a step fails:
 - **`dateAcknowledged` keeps the previous alert's time.** The IoT devices predate `skipValue: "__never-skip__"`, so the IoT Agent drops `null` measures. Re-provision as above.
 - **A changed subscription definition has no effect.** Subscriptions are skipped when one with the same description exists. Delete them (`curl -X DELETE -H fiware-service:falldetection -H fiware-servicepath:/ http://127.0.0.1:1026/v2/subscriptions/<id>`, ids from `GET /v2/subscriptions`) or the `mongo_data` volume, then re-run `fiware-provision`.
 - **`failsCounter` grows on a subscription.** Cygnus is down or the URL is wrong: it must be `http://cygnus:5055/notify`. Orion has no queue, so the rows from that time are lost.
+- **Orion entities stop updating after the base stack was recreated.** If mosquitto was down for longer than the IoT Agent's MQTT retries, the agent logs `reconnecting #N...` and then nothing more. `context` keeps publishing, but nothing reads those messages. `IOTA_MQTT_RETRIES` in the compose file makes this unlikely. If it happens anyway, run `docker compose --profile fiware restart iot-agent`.
+- **The `falldetection` tables are gone and no rows arrive.** The `postgres_data` volume was recreated while Cygnus kept running with its old connection. Run `docker compose --profile fiware restart cygnus`; it recreates the tables on the next notification.
 - **The IoT Agent logs AMQP errors.** `IOTA_AMQP_DISABLED=true` is missing from its environment.
 
 ## Dashboard

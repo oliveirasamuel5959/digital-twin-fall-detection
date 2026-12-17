@@ -1,0 +1,215 @@
+% =============================================================================
+%  main.tex — ARTIGO DO PROJETO FINAL da PEL 220 (Internet das Coisas e
+%  Gêmeos Digitais), escrito sobre o modelo de artigo científico INOVA FEI
+%  (tcc.cls, do mesmo autor). A formatação inteira está em tcc.cls: NÃO edite
+%  tcc.cls; escreva só o conteúdo, aqui.
+%
+%  Como usar
+%   - Overleaf: Novo projeto > Carregar projeto > este .zip. Compilador
+%     pdfLaTeX (o padrão); a bibliografia usa Biber, que o Overleaf chama
+%     sozinho. Na máquina: latexmk -pdf main
+%   - Tudo o que aparece em VERMELHO no PDF é orientação (\preencher{...}):
+%     substitua. Antes de entregar, não pode restar texto vermelho.
+%   - Tamanho: de 6 a 8 páginas, sem contar as referências. Os comentários
+%     de cada seção trazem o orçamento de páginas e o critério da rubrica
+%     (aula11-projeto/rubrica.md) que a seção sustenta.
+%   - Entrega: artigo.pdf e estes fontes na pasta artigo/ do repositório,
+%     na tag entrega-final.
+% =============================================================================
+\documentclass{tcc}
+% Cabeçalho: a classe escreve "Trabalho de Conclusão de Curso" à esquerda;
+% na PEL 220 o artigo é da disciplina. A troca é feita aqui, não em tcc.cls.
+\lhead{PEL 220 -- Internet das Coisas e Gêmeos Digitais}
+\renewcommand{\inovasemestre}{Projeto final -- 2026}
+\addbibresource{referencias.bib}
+
+% Orientação do modelo: aparece em vermelho no PDF. Apague cada uso ao escrever.
+\newcommand{\preencher}[1]{\textcolor{red}{[#1]}}
+
+\begin{document}
+% --------------------------- CAPA DO ARTIGO ---------------------------------
+\inovacapa{
+% Título informativo, de até 15 palavras: diga o que foi feito e o que se
+% mostrou, não o tema ("IoT na agricultura" não é título).
+\inovatitle{\preencher{Título informativo: o sistema, o problema e o resultado principal}}
+
+\autores{Integrante A$^1$, Integrante B$^2$, Integrante C$^1$}
+
+\filiacao{$^1$ Programa de Pós-Graduação em Engenharia Elétrica -- Centro Universitário FEI}
+
+\filiacao{$^2$ \preencher{outro programa ou curso, se houver}}
+
+\email{integranteA@fei.edu.br, integranteB@fei.edu.br, integranteC@fei.edu.br}
+
+\orientador{Professor: Prof. Dr. Rafael Gomes Alves}
+
+\filiacao{PEL 220 -- Internet das Coisas e Gêmeos Digitais, Centro Universitário FEI}
+
+\email{ralves@fei.edu.br}
+
+% Resumo: um parágrafo de até 10 linhas (cerca de 150 palavras), sem
+% citações, em cinco movimentos: contexto e problema; objetivo; abordagem;
+% RESULTADO PRINCIPAL COM NÚMERO; conclusão. Escreva por último.
+\resumo{\preencher{Contexto e problema em uma frase. Objetivo do trabalho. Abordagem: o sistema, a plataforma e o gêmeo digital, em uma ou duas frases. Resultado principal com número e unidade, comparado com a linha de base. Conclusão: o que o resultado permite afirmar e o nível de prontidão tecnológica (TRL) demonstrado.}}
+
+\keyword{\preencher{até 6 palavras-chave, separadas por vírgulas}}
+}
+
+% =============================================================================
+\section{Introdução}
+% 0,75 página · rubrica: critério 1 (fundamentação) e 8 (comunicação).
+% Um parágrafo por função, nesta ordem; escreva primeiro só as frases-tópico.
+\preencher{Contexto: o domínio, com um dado quantitativo e a fonte \cite{kritzinger2018}.}
+\preencher{Problema: quem o tem e por que a solução óbvia não basta (escala, energia, atraso, custo).}
+\preencher{Estado atual: em duas frases, o que existe e onde falha; a lacuna, com as mesmas palavras que voltarão na Seção~\ref{sec:fundamentacao}.}
+\preencher{Pergunta: a pergunta que o trabalho responde, em uma frase que possa ser lida sozinha.}
+
+As contribuições deste trabalho são:
+\begin{itemize}
+  \item \preencher{contribuição verificável 1, com a seção em que aparece (Seção~\ref{sec:arquitetura})};
+  \item \preencher{contribuição verificável 2 (Seção~\ref{sec:gemeo})};
+  \item \preencher{contribuição verificável 3 (Seção~\ref{sec:avaliacao})}.
+\end{itemize}
+
+\preencher{Organização, com conteúdo: ``A Seção~\ref{sec:fundamentacao} define gêmeo digital segundo a ISO/IEC 30173 e compara cinco trabalhos; a Seção~\ref{sec:arquitetura}...'', e não ``a Seção II apresenta a fundamentação''.}
+
+% =============================================================================
+\section{Fundamentação e trabalhos relacionados}
+\label{sec:fundamentacao}
+% 1 página · rubrica: critério 1.
+% Só os conceitos que o texto usa adiante, com o vocabulário das normas
+% (ISO/IEC 30141 para a arquitetura \cite{iso30141}; ISO/IEC 30173 e
+% Kritzinger et al. para o gêmeo \cite{iso30173,kritzinger2018}).
+% Organize os trabalhos por abordagem, não por autor, e feche com a lacuna.
+
+\subsection{Conceitos}
+\preencher{Cada conceito: definição com fonte, o que ele não resolve e a ponte com o trabalho (``neste trabalho, ... é usado na Seção~\ref{sec:implementacao}'').}
+
+\subsection{Trabalhos relacionados}
+\preencher{Síntese por abordagem, não um parágrafo por artigo. A Tabela~\ref{tab:relacionados} compara os trabalhos por critérios que vêm do problema.}
+
+% table* ocupa as duas colunas; use [t] (topo da página).
+\begin{table*}[t]
+\caption{Comparação com os trabalhos relacionados. Critérios definidos a partir do problema da Seção I.}
+\label{tab:relacionados}
+\centering
+\begin{tabular}{|l|l|l|c|c|}
+\hline
+\textbf{Trabalho} & \textbf{Protocolo} & \textbf{Plataforma} & \textbf{Gêmeo digital?} & \textbf{Avaliação quantitativa?} \\ \hline
+\preencher{[1]} & & & & \\ \hline
+\preencher{[2]} & & & & \\ \hline
+\preencher{[3]} & & & & \\ \hline
+\preencher{[4]} & & & & \\ \hline
+\textbf{Este trabalho} & & & & \\ \hline
+\end{tabular}
+\end{table*}
+
+\preencher{Fechamento: ``Em resumo, [padrão observado]. Contudo, [lacuna]. Este trabalho [como a ocupa], conforme a Seção~\ref{sec:arquitetura}.''}
+
+% =============================================================================
+\section{Arquitetura}
+\label{sec:arquitetura}
+% 1,25 página · rubrica: critério 2. Fonte: docs/arquitetura.md e
+% docs/decisoes/ do repositório.
+\preencher{Requisitos funcionais e não funcionais com números: atraso tolerado, taxa de amostragem, autonomia, disponibilidade.}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.7\textwidth]{exemplofig.png}
+\caption{\preencher{Arquitetura do sistema: legenda que se entende sozinha (o que é real, o que é simulado, por onde passa o dado e por onde volta o comando).}}
+\label{fig:arquitetura}
+\end{figure*}
+
+\preencher{A Figura~\ref{fig:arquitetura} mostra... Cada bloco da figura está ali por um requisito; nada de arquitetura de catálogo.}
+\preencher{Decisões principais (protocolo, plataforma, onde processar, modelo de dados), cada uma com as alternativas descartadas e o custo de cada uma, medido quando possível.}
+
+% =============================================================================
+\section{Implementação}
+\label{sec:implementacao}
+% 1 página · rubrica: critério 3 e 4. Fonte: docs/dispositivos.md,
+% docker-compose.yml, modelo de dados.
+\preencher{Dispositivo, comunicação, plataforma, histórico e painel, no nível que permite reproduzir. Diga com clareza o que é real e o que é simulado.}
+
+\begin{table}[H]
+\caption{Componentes e versões usados na avaliação.}
+\label{tab:versoes}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Componente} & \textbf{Versão} \\ \hline
+\preencher{Orion Context Broker} & \preencher{x.y.z} \\ \hline
+\preencher{IoT Agent JSON} & \preencher{x.y.z} \\ \hline
+\preencher{Mosquitto} & \preencher{x.y.z} \\ \hline
+\end{tabular}
+\end{table}
+
+\preencher{Modelo de dados: entidades, atributos, unidades e o carimbo de tempo do processo (distinto do da chegada). Nada de captura de tela de terminal ou de código.}
+
+% =============================================================================
+\section{Gêmeo digital}
+\label{sec:gemeo}
+% 0,75 página · rubrica: critério 5. Fonte: docs/gemeo-digital.md (canvas).
+\preencher{Modelo, estados e parâmetros. Sincronização e a sua taxa, justificada pela decisão que o gêmeo apoia.}
+\preencher{Verificação e validação com dados não usados no ajuste. Classificação (modelo, sombra ou gêmeo \cite{kritzinger2018}) e nível de maturidade, com a evidência de cada nível.}
+
+% Equações numeradas, se precisar (o número sai à direita):
+% \begin{equation}
+%   T_{k+1} = T_k + \Delta t \, (\ldots)
+%   \label{eq:modelo}
+% \end{equation}
+
+% =============================================================================
+\section{Avaliação experimental}
+\label{sec:avaliacao}
+% 1,5 página · rubrica: critério 6 (e 5, para a IA). Fonte: docs/experimentos.md.
+\preencher{Perguntas ou hipóteses, configuração do ensaio, métricas e como cada uma é medida, linha de base, número de repetições.}
+
+\begin{table}[H]
+\caption{\preencher{Latência de ponta a ponta, do nó ao Orion (n mensagens por configuração).}}
+\label{tab:resultados}
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Configuração} & \textbf{n} & \textbf{Mediana (ms)} & \textbf{p95 (ms)} \\ \hline
+\preencher{linha de base} & & & \\ \hline
+\preencher{este trabalho} & & & \\ \hline
+\end{tabular}
+\end{table}
+
+\preencher{Leitura dos resultados: o que os números dizem sobre a pergunta e o que não dizem. Ameaças à validade (simulação, uma única máquina, poucas repetições).}
+
+% =============================================================================
+\section{Segurança e confiabilidade}
+\label{sec:seguranca}
+% 0,5 página · rubrica: critério 7. Fonte: docs/modelo-ameacas.md.
+\preencher{As ameaças mais graves (STRIDE), as defesas implementadas e os testes que as verificaram. Pontos únicos de falha; o que o processo faz sem rede e sem o gêmeo.}
+
+% =============================================================================
+\section{Conclusão}
+% 0,5 página · rubrica: critério 8.
+\preencher{A resposta à pergunta da Introdução, com o número. Limitações, escritas pelo grupo. Trabalhos futuros concretos. TRL demonstrado e a evidência.}
+
+% =============================================================================
+\section{Referências}
+\label{sec:referencias}
+% Pelo menos oito fontes pertinentes; normas citadas pelo número e ano.
+% Só as obras citadas com \cite aparecem. Preencha o doi sempre que existir.
+\printbibliography[heading=none]
+
+\section*{Apêndice: reprodutibilidade}
+% 0,25 página.
+\preencher{Endereço do repositório, tag (entrega-final) ou commit avaliado, e o comando que gera cada figura e tabela da Seção~\ref{sec:avaliacao}.}
+
+\section*{Agradecimentos}
+% Opcional. Autores e professor não entram aqui.
+\preencher{Opcional.}
+
+% -----------------------------------------------------------------------------
+% ANTES DE ENTREGAR (aula11-projeto/modelo-artigo.md):
+%  [ ] Nenhum texto vermelho (\preencher) no PDF.
+%  [ ] Cada figura e tabela citada no texto, com legenda que se entende sozinha.
+%  [ ] Todo número com unidade do SI, vírgula decimal e os algarismos que a medida sustenta.
+%  [ ] Toda afirmação com fonte ou medida.
+%  [ ] Siglas definidas no primeiro uso; modelo, sombra e gêmeo usados como nas normas.
+%  [ ] A Seção VI responde às perguntas da Seção I; a conclusão não promete mais que os resultados.
+%  [ ] O repositório na tag indicada reproduz as figuras (conferir_repositorio.py).
+% -----------------------------------------------------------------------------
+\end{document}
