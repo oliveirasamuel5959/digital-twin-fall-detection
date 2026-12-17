@@ -290,6 +290,41 @@ async def test_session_change_restarts_from_now():
     assert len(samples) <= 26
 
 
+async def test_experiment_clock_reset_in_the_same_session_restarts_from_now():
+    phone = FakePhone()
+    clock = Clock()
+    stream = make_stream(phone, clock)
+    await stream.poll()
+    phone.record(0.0, 10.0)
+    await stream.poll()
+    # The user stops and starts again: same session, but experiment time starts over at 0.
+    phone.acc, phone.gyro = [], []
+    phone.record(0.0, 1.0)
+    assert await stream.poll() == []  # nothing is after the old threshold
+    clock.now = T0 + timedelta(seconds=3)
+    phone.record(1.0, 4.0)
+    assert await stream.poll() == []  # stalled while measuring: restart
+    assert await stream.poll() == []  # re-reads the newest timestamps
+    assert phone.urls[-1].endswith("/get?acc_time&gyro_time")
+    phone.record(4.0, 5.0)
+    samples = await stream.poll()
+    assert samples and samples[0].break_before is True
+
+
+async def test_short_stall_while_measuring_does_not_restart():
+    phone = FakePhone()
+    clock = Clock()
+    stream = make_stream(phone, clock)
+    await stream.poll()
+    phone.record(0.0, 1.0)
+    await stream.poll()
+    clock.now = T0 + timedelta(seconds=1)
+    assert await stream.poll() == []
+    phone.record(1.0, 2.0)
+    samples = await stream.poll()
+    assert samples and not any(s.break_before for s in samples)
+
+
 async def test_oversized_backlog_restarts_from_now():
     phone = FakePhone()
     stream = make_stream(phone)

@@ -309,6 +309,8 @@ class PhyphoxStream:
         self._gyro_time = gyro_time
         self._now = now
         self._resampler = Resampler(rate_hz, outage_gap_s)
+        self._stall_s = outage_gap_s
+        self._last_data_at: datetime | None = None
         self._started = False
         self._session: str | None = None
         self._acc_after: float | None = None
@@ -344,6 +346,14 @@ class PhyphoxStream:
             return []
         if batch.dropped:
             log.warning("phyphox sent %d non-finite readings; dropped", batch.dropped)
+        if self._clock_went_back(batch, received_at):
+            log.warning(
+                "phyphox measuring but no new readings for %.0fs (experiment time reset?); "
+                "restarting from now",
+                self._stall_s,
+            )
+            self._restart()
+            return []
         if batch.newest_acc_time is not None:
             self._acc_after = batch.newest_acc_time
         if batch.newest_gyro_time is not None:
@@ -380,6 +390,20 @@ class PhyphoxStream:
             self._paused = False
         return samples
 
+    def _clock_went_back(self, batch: SensorBatch, received_at: datetime) -> bool:
+        """True once a measuring phone has sent nothing new for ``stall_s``.
+
+        A measuring phone always has newer readings, so this means its experiment time restarted
+        below the threshold (the user cleared the data without changing the session).
+        """
+        has_new = batch.newest_acc_time is not None or batch.newest_gyro_time is not None
+        if not batch.measuring or has_new:
+            self._last_data_at = received_at
+            return False
+        if self._last_data_at is None:
+            self._last_data_at = received_at
+        return (received_at - self._last_data_at).total_seconds() >= self._stall_s
+
     async def _start_from_newest(self) -> None:
         body = await self._fetch(build_latest_url(self._base_url, self._acc_time, self._gyro_time))
         session, acc_after, gyro_after = parse_latest_response(
@@ -390,6 +414,7 @@ class PhyphoxStream:
 
     def _restart(self) -> None:
         self._started = False
+        self._last_data_at = None
         self._resampler.reset()
         self._offset = None
         self._pending_break = True
